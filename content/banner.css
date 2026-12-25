@@ -1,0 +1,294 @@
+/*
+ * Local Shield — Top Warning Banner Styles
+ * Calm, high-contrast, accessible, and isolated from host page styles.
+ */
+
+#pg-defense-banner {
+  all: initial;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483646;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #1f2937;
+  -webkit-font-smoothing: antialiased;
+  animation: pgSlideDown 180ms ease-out;
+}
+
+@keyframes pgSlideDown {
+  from {
+    transform: translateY(-100%);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+#pg-defense-banner *,
+#pg-defense-banner *::before,
+#pg-defense-banner *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.pg-banner-card {
+  width: 100%;
+  padding: 12px 18px;
+  border-bottom: 2px solid transparent;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.14);
+}
+
+/* Calm amber tone for Suspicious */
+.pg-banner-card.pg-level-suspicious {
+  background: #fffbeb;
+  border-bottom-color: #d97706;
+  color: #451a03;
+}
+
+/* Calm crimson tone for High Risk */
+.pg-banner-card.pg-level-high {
+  background: #fef2f2;
+  border-bottom-color: #b91c1c;
+  color: #450a0a;
+}
+
+.pg-banner-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pg-banner-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 420px;
+  min-width: 260px;
+}
+
+.pg-banner-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
+.pg-level-suspicious .pg-banner-icon {
+  background: #fde68a;
+  color: #92400e;
+}
+
+.pg-level-high .pg-banner-icon {
+  background: #fecaca;
+  color: #991b1b;
+}
+
+.pg-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pg-banner-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.pg-banner-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pg-level-suspicious .pg-banner-title {
+  color: #78350f;
+}
+
+.pg-level-high .pg-banner-title {
+  color: #7f1d1d;
+}
+
+.pg-banner-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: rgba(15, 23, 42, 0.08);
+  color: #334155;
+}
+
+.pg-banner-reasons {
+  margin: 4px 0 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #374151;
+}
+
+.pg-banner-reasons li {
+  margin: 2px 0;
+}
+
+.pg-banner-note {
+  margin: 5px 0 0 0;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.pg-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pg-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pg-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.pg-btn:active {
+  transform: translateY(1px);
+}
+
+.pg-btn-primary {
+  background: #0f766e;
+  color: #ffffff;
+  border-color: #0f766e;
+}
+
+.pg-btn-primary:hover {
+  background: #115e59;
+  border-color: #115e59;
+}
+
+.pg-btn-secondary {
+  background: #ffffff;
+  color: #1f2937;
+  border-color: #cbd5e1;
+}
+
+.pg-btn-secondary:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.pg-btn-ghost {
+  background: transparent;
+  color: #475569;
+  border-color: transparent;
+}
+
+.pg-btn-ghost:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+/* Inline tip / feedback drawer inside banner */
+.pg-banner-drawer {
+  max-width: 1180px;
+  margin: 10px auto 0 auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: #1f2937;
+}
+
+.pg-banner-drawer[hidden] {
+  display: none;
+}
+
+.pg-radio-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pg-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  color: #1f2937;
+}
+
+.pg-input {
+  flex: 1 1 200px;
+  min-width: 160px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: #111827;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+}
+
+.pg-input:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+  background: #ffffff;
+}
+
+.pg-status-msg {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+@media (max-width: 680px) {
+  .pg-banner-card {
+    padding: 10px 12px;
+  }
+
+  .pg-banner-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

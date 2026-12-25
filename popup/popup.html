@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Shield</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5L4.5 5.6V11.8C4.5 16.5 7.7 20.6 12 21.8C16.3 20.6 19.5 16.5 19.5 11.8V5.6L12 2.5Z" fill="url(#shieldGrad)" />
+            <path d="M8.5 12.2L10.8 14.5L15.8 9.5" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <defs>
+              <linearGradient id="shieldGrad" x1="4.5" y1="2.5" x2="19.5" y2="21.8" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#1d4e89" />
+                <stop offset="1" stop-color="#0f766e" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-name">Local Shield</h1>
+          <p class="brand-sub">Phishing &amp; Scam Defense</p>
+        </div>
+      </div>
+      <span class="privacy-badge" title="All checks run inside your browser. Nothing is uploaded.">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2.2" />
+          <path d="M8 11V8C8 5.79 9.79 4 12 4C14.21 4 16 5.79 16 8V11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
+        100% Local
+      </span>
+    </header>
+
+    <!-- Current Tab Status Card -->
+    <section id="statusCard" class="card status-card status-safe" aria-live="polite">
+      <div class="status-top">
+        <div id="statusIcon" class="status-icon" aria-hidden="true">✓</div>
+        <div class="status-copy">
+          <h2 id="statusTitle" class="status-title">Checking current tab…</h2>
+          <p id="statusTarget" class="status-target"></p>
+        </div>
+      </div>
+      <p id="statusDesc" class="status-desc">All inspections happen strictly on your device.</p>
+      <ul id="statusReasons" class="reasons-list" hidden></ul>
+      <div id="statusActionRow" class="status-actions" hidden>
+        <button id="verifyOfficialBtn" type="button" class="btn btn-primary btn-sm">Verify Official Site</button>
+      </div>
+    </section>
+
+    <!-- Local-only Settings -->
+    <section class="card">
+      <div class="section-heading">
+        <h3>Local Settings</h3>
+        <span class="muted-tag">Stored on device only</span>
+      </div>
+
+      <label class="toggle-row">
+        <div>
+          <span class="toggle-title">Protection active</span>
+          <span class="toggle-desc">Check sites and emails automatically</span>
+        </div>
+        <input id="toggleProtection" type="checkbox" class="switch-input" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+
+      <label class="toggle-row">
+        <div>
+          <span class="toggle-title">Check web pages</span>
+          <span class="toggle-desc">Spot lookalike addresses and bad links</span>
+        </div>
+        <input id="togglePages" type="checkbox" class="switch-input" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+
+      <label class="toggle-row">
+        <div>
+          <span class="toggle-title">Check Gmail messages</span>
+          <span class="toggle-desc">Inspect sender, links, and urgent cues</span>
+        </div>
+        <input id="toggleGmail" type="checkbox" class="switch-input" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+
+      <div class="select-row">
+        <label for="sensitivitySelect" class="toggle-title">Alert sensitivity</label>
+        <select id="sensitivitySelect" class="select-input">
+          <option value="low">Low</option>
+          <option value="balanced">Balanced</option>
+          <option value="strict">Strict</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <p id="sensitivityCaption" class="helper-text sensitivity-caption">Balanced catches common lookalikes and scam cues while staying quiet on genuine sites.</p>
+
+      <div id="customSensitivityBox" class="sub-box custom-sensitivity-box" hidden>
+        <div class="custom-row">
+          <label for="customEditDist" class="field-label-inline">Max lookalike edit distance</label>
+          <select id="customEditDist" class="select-input select-sm">
+            <option value="1">1 (Strict)</option>
+            <option value="2">2 (Standard)</option>
+            <option value="3">3 (Aggressive)</option>
+          </select>
+        </div>
+
+        <div class="custom-row">
+          <label for="customUrgencyThreshold" class="field-label-inline">Urgency cue threshold</label>
+          <select id="customUrgencyThreshold" class="select-input select-sm">
+            <option value="low">Low (alert sooner)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High (strong cues only)</option>
+          </select>
+        </div>
+
+        <div class="custom-row">
+          <label for="customBannerTrigger" class="field-label-inline">Show top banner for</label>
+          <select id="customBannerTrigger" class="select-input select-sm">
+            <option value="suspicious">Suspicious + High</option>
+            <option value="high">High risk only</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Optional Family Alert placeholder (disabled by default) -->
+      <label class="toggle-row">
+        <div>
+          <span class="toggle-title">
+            Family Alert
+            <span class="coming-pill">Placeholder</span>
+          </span>
+          <span class="toggle-desc">Optional local preview — sends nothing online</span>
+        </div>
+        <input id="toggleFamilyAlert" type="checkbox" class="switch-input" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+
+      <div id="familyAlertBox" class="sub-box" hidden>
+        <label for="familyContactInput" class="field-label">Trusted family contact (saved locally only)</label>
+        <div class="inline-row">
+          <input id="familyContactInput" type="text" class="text-input" placeholder="e.g., Sam (no messages are sent)" maxlength="120" />
+          <button id="saveFamilyBtn" type="button" class="btn btn-secondary btn-sm">Save</button>
+        </div>
+        <p id="familyNote" class="helper-text">Placeholder setting only. Local Shield never sends emails, texts, or alerts to any server.</p>
+      </div>
+    </section>
+
+    <!-- One-click Report Scam / False Positive -->
+    <section class="card">
+      <div class="section-heading">
+        <h3>Report Scam / False Positive</h3>
+        <button id="toggleReportsBtn" type="button" class="link-btn">Log (<span id="reportsCount">0</span>)</button>
+      </div>
+
+      <form id="reportForm" class="report-form">
+        <div class="segmented" role="radiogroup" aria-label="Report type">
+          <label class="seg-option">
+            <input type="radio" name="reportType" value="scam" checked />
+            <span>Scam / Phishing</span>
+          </label>
+          <label class="seg-option">
+            <input type="radio" name="reportType" value="false_positive" />
+            <span>False Positive</span>
+          </label>
+        </div>
+
+        <input id="reportTargetInput" type="text" class="text-input" placeholder="Website or sender address" maxlength="300" />
+        <textarea id="reportNoteInput" class="textarea-input" rows="2" placeholder="Optional note (kept strictly on this device)" maxlength="400"></textarea>
+
+        <div class="form-footer">
+          <span id="reportFeedback" class="feedback-msg" role="status"></span>
+          <button id="submitReportBtn" type="submit" class="btn btn-primary btn-sm">Save Locally</button>
+        </div>
+      </form>
+
+      <div id="reportsPanel" class="reports-panel" hidden>
+        <div class="reports-panel-head">
+          <span class="field-label">Recent local reports</span>
+          <button id="clearReportsBtn" type="button" class="link-btn danger-link">Clear all</button>
+        </div>
+        <ul id="reportsList" class="reports-list"></ul>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer footer-sync">
+      <div class="footer-left">
+        <div class="footer-top-line">
+          <span id="blocklistMeta" class="footer-meta">Local list v1.0.0</span>
+          <span id="syncStatusPill" class="sync-pill sync-fallback">Local fallback</span>
+        </div>
+        <span id="syncTimestamp" class="footer-sub">Using bundled local blocklist</span>
+      </div>
+      <button id="refreshBlocklistBtn" type="button" class="link-btn">Sync blocklist now</button>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

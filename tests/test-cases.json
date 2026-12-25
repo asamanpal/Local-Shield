@@ -1,0 +1,159 @@
+{
+  "safeUrls": [
+    "https://www.paypal.com/signin",
+    "https://mail.google.com/mail/u/0/#inbox",
+    "https://www.onlinesbi.sbi/",
+    "https://www.hdfcbank.com/personal/ways-to-bank",
+    "https://www.amazon.in/gp/css/homepage.html",
+    "https://www.chase.com/",
+    "https://github.com/explore",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript"
+  ],
+  "riskyUrls": [
+    {
+      "url": "https://paypal-login-alert.xyz/verify",
+      "expectedMinLevel": "high",
+      "note": "Exact match in local blocklist"
+    },
+    {
+      "url": "https://p\u0430ypal.com/signin",
+      "expectedMinLevel": "high",
+      "note": "Cyrillic 'a' homoglyph impersonating PayPal"
+    },
+    {
+      "url": "https://xn--pple-43d.com/login",
+      "expectedMinLevel": "suspicious",
+      "note": "Punycode encoded IDN domain"
+    },
+    {
+      "url": "https://paypa1.com/account",
+      "expectedMinLevel": "high",
+      "note": "Digit '1' substituted for letter 'l' impersonating PayPal"
+    },
+    {
+      "url": "https://g00gle-verify.info/security",
+      "expectedMinLevel": "suspicious",
+      "note": "Brand + keyword combo on unofficial domain"
+    },
+    {
+      "url": "https://arnazon.com/orders",
+      "expectedMinLevel": "high",
+      "note": "'rn' lookalike impersonating Amazon"
+    },
+    {
+      "url": "https://paypal.com.account-verify.net/login",
+      "expectedMinLevel": "high",
+      "note": "Misleading subdomain hiding real domain"
+    },
+    {
+      "url": "https://hdfcbank-kyc-alert.click/update",
+      "expectedMinLevel": "high",
+      "note": "Regional banking KYC phishing domain in blocklist"
+    },
+    {
+      "url": "https://dhl-parcel-fee.click/reschedule",
+      "expectedMinLevel": "high",
+      "note": "Courier redelivery fee phishing domain"
+    },
+    {
+      "url": "http://192.0.2.45/bank/login",
+      "expectedMinLevel": "suspicious",
+      "note": "Raw IP address URL with bank login path"
+    },
+    {
+      "url": "https://paypal.com@evil-verify.top/signin",
+      "expectedMinLevel": "high",
+      "note": "URL '@' credential obfuscation trick"
+    },
+    {
+      "url": "http://example-portal.net/account/login",
+      "expectedMinLevel": "suspicious",
+      "note": "Unencrypted HTTP on login path"
+    },
+    {
+      "url": "https://micorsoft.com/login",
+      "expectedMinLevel": "suspicious",
+      "note": "Levenshtein distance typo-squat of Microsoft"
+    }
+  ],
+  "emailScenarios": [
+    {
+      "name": "Genuine newsletter email",
+      "expectedLevel": "safe",
+      "context": {
+        "mode": "email",
+        "title": "Your weekly reading digest",
+        "sender": { "name": "Tech Reading Weekly", "email": "digest@example-news.org" },
+        "text": "Here are five interesting software engineering articles from this week. Unsubscribe anytime in preferences.",
+        "links": [
+          { "text": "Read article", "href": "https://example-news.org/articles/1" }
+        ]
+      }
+    },
+    {
+      "name": "India KYC / PAN suspension scam email",
+      "expectedLevel": "high",
+      "context": {
+        "mode": "email",
+        "title": "Urgent: Your HDFC Bank KYC will expire today",
+        "sender": { "name": "HDFC Bank Security", "email": "hdfc-alerts99@gmail.com" },
+        "text": "Dear valued customer, your KYC is pending and your account will be suspended within 24 hours. Please update your PAN and confirm your OTP immediately to avoid block.",
+        "links": [
+          { "text": "https://www.hdfcbank.com", "href": "https://hdfcbank-kyc-alert.click/rekyc" }
+        ]
+      }
+    },
+    {
+      "name": "Electricity disconnection scam snippet",
+      "expectedLevel": "high",
+      "context": {
+        "mode": "email",
+        "title": "Final Notice: Power Cutoff",
+        "sender": { "name": "Billing Desk", "email": "notice@electricity-bill-disconnect.click" },
+        "text": "Dear Customer, your electricity bill was not updated. Your electricity will be disconnected tonight. Act immediately and scan QR to receive refund confirmation.",
+        "links": [
+          { "text": "Pay now", "href": "https://bit.ly/fake-power-bill" }
+        ]
+      }
+    },
+    {
+      "name": "USPS parcel redelivery scam with URL mismatch",
+      "expectedLevel": "high",
+      "context": {
+        "mode": "email",
+        "title": "Package held due to unpaid fee",
+        "sender": { "name": "USPS Delivery", "email": "tracking@usps-redelivery-fee.top" },
+        "text": "Your parcel is held at customs due to an address incomplete notice. Immediate action required to pay a small fee for redelivery.",
+        "links": [
+          { "text": "usps.com/track", "href": "https://usps-redelivery-fee.top/pay" }
+        ]
+      }
+    },
+    {
+      "name": "Lookalike link mismatch inside otherwise short email",
+      "expectedLevel": "high",
+      "context": {
+        "mode": "email",
+        "title": "Account check",
+        "sender": { "name": "Support Team", "email": "team@example-support.org" },
+        "text": "Please review your recent login below.",
+        "links": [
+          { "text": "https://www.paypal.com/security", "href": "https://paypa1.com/reset" }
+        ]
+      }
+    },
+    {
+      "name": "IRS tax refund lure with gift card request",
+      "expectedLevel": "high",
+      "context": {
+        "mode": "email",
+        "title": "IRS unclaimed tax refund",
+        "sender": { "name": "IRS Refund Desk", "email": "irs.refund@yahoo.com" },
+        "text": "Urgent action required: You have an unclaimed IRS tax refund. To avoid legal action immediately, verify your SSN and pay processing fee via gift card.",
+        "links": [
+          { "text": "Claim Refund", "href": "https://irs-tax-refund-claim.top" }
+        ]
+      }
+    }
+  ]
+}

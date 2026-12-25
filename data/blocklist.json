@@ -1,0 +1,422 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-25",
+  "description": "Starter local-only blocklist of example phishing domains, suspicious TLDs, protected brands, URL shorteners, and scam indicators. Zero external requests.",
+  "knownPhishingDomains": [
+    "paypal-login-alert.xyz",
+    "paypal-verify-account.top",
+    "secure-paypal-update.click",
+    "apple-id-locked-verify.ml",
+    "microsoft-security-alert.buzz",
+    "google-account-recovery-check.top",
+    "amazon-prize-claim.tk",
+    "amazon-order-refund.xyz",
+    "netflix-billing-update.top",
+    "chase-security-verify.click",
+    "wellsfargo-alert-login.xyz",
+    "bankofamerica-unlock.top",
+    "sbi-kyc-update.top",
+    "sbi-yono-verify.xyz",
+    "hdfc-netbanking-verify.info",
+    "hdfcbank-kyc-alert.click",
+    "icici-reward-points.pw",
+    "axisbank-pan-update.top",
+    "paytm-kyc-expire.xyz",
+    "phonepe-cashback-claim.click",
+    "dhl-parcel-fee.click",
+    "fedex-delivery-reschedule.top",
+    "usps-redelivery-fee.top",
+    "ups-customs-clearance.xyz",
+    "indiapost-track-fee.top",
+    "royalmail-fee-notice.buzz",
+    "irs-tax-refund-claim.top",
+    "incometax-efiling-refund.xyz",
+    "electricity-bill-disconnect.click",
+    "secure-verify-account.example",
+    "login-bank-update.example"
+  ],
+  "suspiciousTlds": [
+    ".tk",
+    ".ml",
+    ".ga",
+    ".cf",
+    ".gq",
+    ".top",
+    ".xyz",
+    ".click",
+    ".buzz",
+    ".work",
+    ".zip",
+    ".mov",
+    ".rest",
+    ".support",
+    ".vip",
+    ".monster",
+    ".surf",
+    ".loan",
+    ".win",
+    ".pw",
+    ".cam",
+    ".sbs",
+    ".cfd",
+    ".quest",
+    ".hair",
+    ".icu",
+    ".fit",
+    ".cyou"
+  ],
+  "urlShorteners": [
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "ow.ly",
+    "is.gd",
+    "buff.ly",
+    "rebrand.ly",
+    "rb.gy",
+    "shorturl.at",
+    "cutt.ly",
+    "tiny.cc",
+    "lnkd.in",
+    "qr.ae",
+    "s.id",
+    "v.gd"
+  ],
+  "freeEmailDomains": [
+    "gmail.com",
+    "yahoo.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "icloud.com",
+    "aol.com",
+    "proton.me",
+    "protonmail.com",
+    "yandex.com",
+    "mail.com",
+    "gmx.com",
+    "zoho.com",
+    "rediffmail.com"
+  ],
+  "protectedBrands": [
+    {
+      "name": "PayPal",
+      "category": "payments",
+      "domains": ["paypal.com", "paypal.me"],
+      "officialUrl": "https://www.paypal.com",
+      "keywords": ["paypal"]
+    },
+    {
+      "name": "Google",
+      "category": "tech",
+      "domains": ["google.com", "google.co.in", "google.co.uk", "gmail.com", "youtube.com"],
+      "officialUrl": "https://myaccount.google.com",
+      "keywords": ["google", "gmail", "google pay", "gpay"]
+    },
+    {
+      "name": "Microsoft",
+      "category": "tech",
+      "domains": ["microsoft.com", "live.com", "outlook.com", "office.com", "microsoftonline.com"],
+      "officialUrl": "https://account.microsoft.com",
+      "keywords": ["microsoft", "office 365", "microsoft 365", "onedrive", "outlook"]
+    },
+    {
+      "name": "Apple",
+      "category": "tech",
+      "domains": ["apple.com", "icloud.com"],
+      "officialUrl": "https://appleid.apple.com",
+      "keywords": ["apple", "icloud", "apple id", "app store"]
+    },
+    {
+      "name": "Amazon",
+      "category": "shopping",
+      "domains": ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazon.ca"],
+      "officialUrl": "https://www.amazon.com",
+      "keywords": ["amazon", "prime video", "amazon pay"]
+    },
+    {
+      "name": "Netflix",
+      "category": "entertainment",
+      "domains": ["netflix.com"],
+      "officialUrl": "https://www.netflix.com",
+      "keywords": ["netflix"]
+    },
+    {
+      "name": "Chase",
+      "category": "banking",
+      "domains": ["chase.com"],
+      "officialUrl": "https://www.chase.com",
+      "keywords": ["chase", "jpmorgan chase"]
+    },
+    {
+      "name": "Bank of America",
+      "category": "banking",
+      "domains": ["bankofamerica.com"],
+      "officialUrl": "https://www.bankofamerica.com",
+      "keywords": ["bank of america", "bankofamerica", "bofa"]
+    },
+    {
+      "name": "Wells Fargo",
+      "category": "banking",
+      "domains": ["wellsfargo.com"],
+      "officialUrl": "https://www.wellsfargo.com",
+      "keywords": ["wells fargo", "wellsfargo"]
+    },
+    {
+      "name": "Citibank",
+      "category": "banking",
+      "domains": ["citi.com", "citibank.com", "citibank.co.in"],
+      "officialUrl": "https://www.citi.com",
+      "keywords": ["citibank", "citi bank", "citi"]
+    },
+    {
+      "name": "State Bank of India (SBI)",
+      "category": "banking",
+      "domains": ["onlinesbi.sbi", "sbi.co.in", "onlinesbi.com"],
+      "officialUrl": "https://www.onlinesbi.sbi",
+      "keywords": ["sbi", "state bank of india", "yono sbi", "onlinesbi"]
+    },
+    {
+      "name": "HDFC Bank",
+      "category": "banking",
+      "domains": ["hdfcbank.com"],
+      "officialUrl": "https://www.hdfcbank.com",
+      "keywords": ["hdfc", "hdfc bank", "hdfcbank"]
+    },
+    {
+      "name": "ICICI Bank",
+      "category": "banking",
+      "domains": ["icicibank.com"],
+      "officialUrl": "https://www.icicibank.com",
+      "keywords": ["icici", "icici bank", "icicibank"]
+    },
+    {
+      "name": "Axis Bank",
+      "category": "banking",
+      "domains": ["axisbank.com"],
+      "officialUrl": "https://www.axisbank.com",
+      "keywords": ["axis bank", "axisbank"]
+    },
+    {
+      "name": "Paytm",
+      "category": "payments",
+      "domains": ["paytm.com"],
+      "officialUrl": "https://paytm.com",
+      "keywords": ["paytm"]
+    },
+    {
+      "name": "PhonePe",
+      "category": "payments",
+      "domains": ["phonepe.com"],
+      "officialUrl": "https://www.phonepe.com",
+      "keywords": ["phonepe", "phone pe"]
+    },
+    {
+      "name": "DHL",
+      "category": "courier",
+      "domains": ["dhl.com"],
+      "officialUrl": "https://www.dhl.com",
+      "keywords": ["dhl", "dhl express"]
+    },
+    {
+      "name": "FedEx",
+      "category": "courier",
+      "domains": ["fedex.com"],
+      "officialUrl": "https://www.fedex.com",
+      "keywords": ["fedex"]
+    },
+    {
+      "name": "UPS",
+      "category": "courier",
+      "domains": ["ups.com"],
+      "officialUrl": "https://www.ups.com",
+      "keywords": ["ups"]
+    },
+    {
+      "name": "USPS",
+      "category": "courier",
+      "domains": ["usps.com"],
+      "officialUrl": "https://www.usps.com",
+      "keywords": ["usps", "postal service"]
+    },
+    {
+      "name": "India Post",
+      "category": "courier",
+      "domains": ["indiapost.gov.in"],
+      "officialUrl": "https://www.indiapost.gov.in",
+      "keywords": ["india post", "indiapost", "speed post"]
+    },
+    {
+      "name": "Royal Mail",
+      "category": "courier",
+      "domains": ["royalmail.com"],
+      "officialUrl": "https://www.royalmail.com",
+      "keywords": ["royal mail", "royalmail"]
+    },
+    {
+      "name": "Meta / Facebook",
+      "category": "social",
+      "domains": ["facebook.com", "meta.com", "fb.com"],
+      "officialUrl": "https://www.facebook.com",
+      "keywords": ["facebook", "meta"]
+    },
+    {
+      "name": "Instagram",
+      "category": "social",
+      "domains": ["instagram.com"],
+      "officialUrl": "https://www.instagram.com",
+      "keywords": ["instagram"]
+    },
+    {
+      "name": "WhatsApp",
+      "category": "social",
+      "domains": ["whatsapp.com"],
+      "officialUrl": "https://www.whatsapp.com",
+      "keywords": ["whatsapp"]
+    },
+    {
+      "name": "LinkedIn",
+      "category": "social",
+      "domains": ["linkedin.com"],
+      "officialUrl": "https://www.linkedin.com",
+      "keywords": ["linkedin"]
+    },
+    {
+      "name": "IRS",
+      "category": "government",
+      "domains": ["irs.gov"],
+      "officialUrl": "https://www.irs.gov",
+      "keywords": ["irs", "internal revenue service"]
+    },
+    {
+      "name": "Income Tax Department (India)",
+      "category": "government",
+      "domains": ["incometax.gov.in", "incometaxindia.gov.in"],
+      "officialUrl": "https://www.incometax.gov.in",
+      "keywords": ["income tax", "e-filing", "pan card"]
+    },
+    {
+      "name": "Stripe",
+      "category": "payments",
+      "domains": ["stripe.com"],
+      "officialUrl": "https://stripe.com",
+      "keywords": ["stripe"]
+    },
+    {
+      "name": "Coinbase",
+      "category": "crypto",
+      "domains": ["coinbase.com"],
+      "officialUrl": "https://www.coinbase.com",
+      "keywords": ["coinbase"]
+    },
+    {
+      "name": "Dropbox",
+      "category": "tech",
+      "domains": ["dropbox.com"],
+      "officialUrl": "https://www.dropbox.com",
+      "keywords": ["dropbox"]
+    },
+    {
+      "name": "Adobe",
+      "category": "tech",
+      "domains": ["adobe.com"],
+      "officialUrl": "https://www.adobe.com",
+      "keywords": ["adobe", "docusign"]
+    }
+  ],
+  "regionalScamIndicators": [
+    {
+      "id": "india-kyc-expire",
+      "region": "India",
+      "pattern": "(kyc.{0,30}(expir|suspend|block|updat|verif|pending|mandat)|re-?kyc|update your pan)",
+      "weight": 28,
+      "reason": "This message uses a common fake KYC or PAN update warning to pressure you into sharing details."
+    },
+    {
+      "id": "india-upi-pin",
+      "region": "India",
+      "pattern": "(upi pin|enter.{0,15}pin to receive|approve.{0,15}collect request|scan.{0,15}qr.{0,20}(receive|refund|cashback))",
+      "weight": 35,
+      "reason": "It asks for a UPI PIN or QR scan to receive money — real refunds and payments never require that."
+    },
+    {
+      "id": "india-utility-cutoff",
+      "region": "India",
+      "pattern": "(electricity.{0,35}(disconnect|cut off|suspend)|power.{0,20}disconnect.{0,25}tonight|bill.{0,20}not updated.{0,25}disconnect)",
+      "weight": 32,
+      "reason": "It threatens an urgent electricity or utility disconnection, a very common scam tactic."
+    },
+    {
+      "id": "india-aadhaar-sim",
+      "region": "India",
+      "pattern": "(sim.{0,25}(block|deactivat|suspend).{0,25}(kyc|aadhaar|24 hours)|aadhaar.{0,25}(suspend|block|verif))",
+      "weight": 28,
+      "reason": "It warns that your SIM card or Aadhaar will be blocked unless you act quickly."
+    },
+    {
+      "id": "courier-fee",
+      "region": "Global",
+      "pattern": "((parcel|package|delivery|shipment).{0,35}(held|on hold|customs|redeliver|address incomplete|small fee|unpaid fee))",
+      "weight": 25,
+      "reason": "It claims a package is held or needs a small redelivery fee, which is a common courier scam."
+    },
+    {
+      "id": "tax-refund-threat",
+      "region": "US/UK/India",
+      "pattern": "((irs|hmrc|income tax|tax refund).{0,40}(unclaimed|pending refund|warrant|arrest|penalty|claim now|click here))",
+      "weight": 30,
+      "reason": "It claims to be a tax office offering an urgent refund or threatening legal action."
+    }
+  ],
+  "scamPatterns": [
+    {
+      "id": "account-suspension",
+      "pattern": "(account.{0,30}(suspend|locked|deactivat|terminat|clos(e|ed|ing)|restrict|compromis)|unusual (sign-?in|activity|login))",
+      "weight": 20,
+      "reason": "It claims your account is locked, compromised, or about to be closed."
+    },
+    {
+      "id": "urgent-time-pressure",
+      "pattern": "(within (12|24|48) hours|act (now|immediately)|immediate action required|final (warning|notice)|urgent.{0,15}(action|attention|response|update)|expires? today|last chance)",
+      "weight": 18,
+      "reason": "It tries to rush you into acting right away before you can double-check."
+    },
+    {
+      "id": "credential-request",
+      "pattern": "((verify|confirm|update|validate|reset).{0,25}(password|login|bank account|card details|billing info|ssn|social security|cvv|otp|passcode|pin)|share.{0,15}(otp|verification code|one-?time password))",
+      "weight": 26,
+      "reason": "It asks you to confirm sensitive details like a password, OTP, card number, or bank info."
+    },
+    {
+      "id": "unusual-payment",
+      "pattern": "(gift card|apple card|steam card|wire transfer|crypto(currency)?|bitcoin|usdt|western union|moneygram|send money immediately)",
+      "weight": 28,
+      "reason": "It asks for payment via gift cards, wire transfer, or cryptocurrency, which scammers favor."
+    },
+    {
+      "id": "prize-lure",
+      "pattern": "(you (have |'ve )?(won|been selected)|congratulations.{0,25}(winner|prize|reward|lottery|gift)|claim your (prize|reward|cashback|free gift))",
+      "weight": 24,
+      "reason": "It promises an unexpected prize, lottery win, or reward to get you to click."
+    },
+    {
+      "id": "secrecy-coercion",
+      "pattern": "(do not (share|tell|inform) anyone|keep this confidential|strictly confidential.{0,25}(transfer|code|otp)|avoid arrest|legal action.{0,20}immediately)",
+      "weight": 24,
+      "reason": "It tells you to keep things secret or threatens sudden legal trouble."
+    },
+    {
+      "id": "generic-greeting-verify",
+      "pattern": "(dear (valued )?(customer|user|member|account holder).{0,120}(verify|click|suspend|update|confirm))",
+      "weight": 12,
+      "reason": "It uses a generic greeting instead of your name while asking you to verify your account."
+    },
+    {
+      "id": "remote-access",
+      "pattern": "(anydesk|teamviewer|rustdesk|quicksupport|install.{0,20}support app|call.{0,15}toll[- ]?free.{0,20}(virus|hacked|support))",
+      "weight": 30,
+      "reason": "It asks you to install a remote-access app or call a tech support number about a fake alert."
+    }
+  ]
+}
