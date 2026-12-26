@@ -219,6 +219,7 @@ body {
 .status-actions {
   margin-top: 9px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -555,6 +556,69 @@ body {
 
 .danger-link {
   color: #b91c1c;
+}
+
+.section-heading-compact {
+  margin-bottom: 2px;
+}
+
+.field-label-nomargin {
+  margin-bottom: 0;
+}
+
+.feed-config,
+.allowlist-config {
+  padding: 2px 0;
+}
+
+.feed-error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.feed-ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.allowlist-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 110px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.allowlist-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.report-stats-summary {
+  margin: -4px 0 8px;
+}
+
+.reports-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-item-meta {
+  font-size: 10px;
+  color: var(--text-subtle);
+  margin-top: 2px;
 }
 
 /* Reports history panel */

@@ -15,6 +15,7 @@
   const statusReasons = document.getElementById("statusReasons");
   const statusActionRow = document.getElementById("statusActionRow");
   const verifyOfficialBtn = document.getElementById("verifyOfficialBtn");
+  const trustCurrentBtn = document.getElementById("trustCurrentBtn");
 
   const toggleProtection = document.getElementById("toggleProtection");
   const togglePages = document.getElementById("togglePages");
@@ -25,6 +26,16 @@
   const customEditDist = document.getElementById("customEditDist");
   const customUrgencyThreshold = document.getElementById("customUrgencyThreshold");
   const customBannerTrigger = document.getElementById("customBannerTrigger");
+  const feedUrlInput = document.getElementById("feedUrlInput");
+  const saveFeedUrlBtn = document.getElementById("saveFeedUrlBtn");
+  const feedUrlFeedback = document.getElementById("feedUrlFeedback");
+  const allowlistCount = document.getElementById("allowlistCount");
+  const toggleAllowlistBtn = document.getElementById("toggleAllowlistBtn");
+  const allowlistPanel = document.getElementById("allowlistPanel");
+  const allowlistInput = document.getElementById("allowlistInput");
+  const addAllowlistBtn = document.getElementById("addAllowlistBtn");
+  const allowlistFeedback = document.getElementById("allowlistFeedback");
+  const allowlistList = document.getElementById("allowlistList");
   const toggleFamilyAlert = document.getElementById("toggleFamilyAlert");
   const familyAlertBox = document.getElementById("familyAlertBox");
   const familyContactInput = document.getElementById("familyContactInput");
@@ -36,9 +47,11 @@
   const reportNoteInput = document.getElementById("reportNoteInput");
   const reportFeedback = document.getElementById("reportFeedback");
   const reportsCount = document.getElementById("reportsCount");
+  const reportStatsSummary = document.getElementById("reportStatsSummary");
   const toggleReportsBtn = document.getElementById("toggleReportsBtn");
   const reportsPanel = document.getElementById("reportsPanel");
   const reportsList = document.getElementById("reportsList");
+  const exportReportsBtn = document.getElementById("exportReportsBtn");
   const clearReportsBtn = document.getElementById("clearReportsBtn");
 
   const blocklistMeta = document.getElementById("blocklistMeta");
@@ -76,6 +89,8 @@
     statusReasons.textContent = "";
     statusReasons.hidden = true;
     statusActionRow.hidden = true;
+    verifyOfficialBtn.hidden = true;
+    trustCurrentBtn.hidden = true;
 
     if (!settings || !settings.protectionEnabled) {
       statusCard.classList.add("status-neutral");
@@ -114,12 +129,16 @@
     } else {
       statusCard.classList.add("status-safe");
       statusIcon.textContent = "✓";
-      if (status.details && status.details.officialBrand) {
+      if (status.details && status.details.allowlisted) {
+        statusTitle.textContent = "Trusted domain (allowlisted)";
+        statusDesc.textContent = "Warnings are silenced for this domain by your local allowlist.";
+      } else if (status.details && status.details.officialBrand) {
         statusTitle.textContent = `Looks safe — Official ${status.details.officialBrand}`;
+        statusDesc.textContent = "Checked locally on your device. Zero data left your browser.";
       } else {
         statusTitle.textContent = isEmail ? "This email looks safe" : "No warning signs found";
+        statusDesc.textContent = "Checked locally on your device. Zero data left your browser.";
       }
-      statusDesc.textContent = "Checked locally on your device. Zero data left your browser.";
     }
 
     if (Array.isArray(status.reasons) && status.reasons.length > 0) {
@@ -144,17 +163,39 @@
       statusReasons.parentNode.insertBefore(pill, statusActionRow);
     }
 
+    let hasAction = false;
     if (status.suggestedOfficialSite && status.suggestedOfficialSite.url && status.level !== "safe") {
       verifyOfficialBtn.textContent = `Verify Official ${status.suggestedOfficialSite.name}`;
       verifyOfficialBtn.onclick = () => {
         chrome.tabs.create({ url: status.suggestedOfficialSite.url });
       };
-      statusActionRow.hidden = false;
+      verifyOfficialBtn.hidden = false;
+      hasAction = true;
     }
+
+    if (hostLabel && status.level !== "safe") {
+      trustCurrentBtn.textContent = `Trust ${hostLabel}`;
+      trustCurrentBtn.onclick = async () => {
+        trustCurrentBtn.disabled = true;
+        const added = await sendMessage({ type: "ADD_ALLOWLIST_DOMAIN", domain: hostLabel });
+        trustCurrentBtn.disabled = false;
+        if (added && added.ok) {
+          renderAllowlist(added.allowlist);
+          renderStatus(added.status || currentStatus, currentSettings);
+        }
+      };
+      trustCurrentBtn.hidden = false;
+      hasAction = true;
+    }
+
+    statusActionRow.hidden = !hasAction;
   }
+
+  let currentSettings = null;
 
   function renderSettings(settings) {
     if (!settings) return;
+    currentSettings = settings;
     const enabled = Boolean(settings.protectionEnabled);
     toggleProtection.checked = enabled;
     togglePages.checked = Boolean(settings.pageScanningEnabled);
@@ -189,10 +230,55 @@
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
     return d.toLocaleString([], {
+      year: "numeric",
       month: "short",
       day: "numeric",
       hour: "2-digit",
-      minute: "2-digit"
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+
+  function renderReportStats(stats) {
+    const s = stats || { total: 0, scam: 0, falsePositive: 0, dismissed: 0 };
+    reportsCount.textContent = String(s.total || 0);
+    reportStatsSummary.textContent =
+      `Reported: ${s.scam || 0} scam · ${s.falsePositive || 0} false positive · ${s.dismissed || 0} dismissed`;
+  }
+
+  function renderAllowlist(list) {
+    const items = Array.isArray(list) ? list : [];
+    allowlistCount.textContent = String(items.length);
+    allowlistList.textContent = "";
+
+    if (items.length === 0) {
+      const li = document.createElement("li");
+      li.textContent = "No trusted domains added yet.";
+      allowlistList.appendChild(li);
+      return;
+    }
+
+    items.forEach((domain) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = domain;
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "link-btn danger-link";
+      removeBtn.textContent = "Remove";
+      removeBtn.setAttribute("aria-label", `Remove ${domain} from trusted domains`);
+      removeBtn.addEventListener("click", async () => {
+        const resp = await sendMessage({ type: "REMOVE_ALLOWLIST_DOMAIN", domain });
+        if (resp && resp.ok) {
+          renderAllowlist(resp.allowlist);
+          if (resp.status) renderStatus(resp.status, currentSettings);
+        }
+      });
+
+      li.appendChild(name);
+      li.appendChild(removeBtn);
+      allowlistList.appendChild(li);
     });
   }
 
@@ -203,22 +289,24 @@
 
     syncStatusPill.classList.remove("sync-up-to-date", "sync-fallback", "sync-error");
     const status = (syncMeta && syncMeta.status) || "fallback";
+    const lastIso = syncMeta && syncMeta.lastFetchedAt ? syncMeta.lastFetchedAt : "";
+    const when = formatTimestamp(lastIso);
+    syncTimestamp.title = lastIso || "";
+
     if (status === "up-to-date") {
       syncStatusPill.classList.add("sync-up-to-date");
       syncStatusPill.textContent = "Up-to-date";
-      const when = formatTimestamp(syncMeta.lastFetchedAt);
-      syncTimestamp.textContent = when ? `Last synced ${when}` : "Synced from remote feed";
+      syncTimestamp.textContent = when ? `Last synced: ${when}` : "Synced from remote feed";
     } else if (status === "error") {
       syncStatusPill.classList.add("sync-error");
       syncStatusPill.textContent = "Error";
-      syncTimestamp.textContent = (syncMeta && syncMeta.error) || "Sync failed — using local list";
+      const reason = (syncMeta && syncMeta.error) || "Sync failed — using local list";
+      syncTimestamp.textContent = when ? `${reason} (last good: ${when})` : reason;
     } else {
       syncStatusPill.classList.add("sync-fallback");
       syncStatusPill.textContent = "Local fallback";
-      const when = syncMeta && syncMeta.lastFetchedAt ? formatTimestamp(syncMeta.lastFetchedAt) : "";
-      syncTimestamp.textContent = when
-        ? `Last synced ${when} (using local backup)`
-        : "Using bundled local blocklist";
+      const reason = (syncMeta && syncMeta.error) || "Using bundled local blocklist";
+      syncTimestamp.textContent = when ? `Last good: ${when} — ${reason}` : reason;
     }
   }
 
@@ -226,11 +314,11 @@
     const resp = await sendMessage({ type: "GET_REPORTS" });
     reportsList.textContent = "";
     const reports = resp && Array.isArray(resp.reports) ? resp.reports : [];
-    reportsCount.textContent = String(reports.length);
+    renderReportStats(resp && resp.reportStats ? resp.reportStats : { total: reports.length, scam: 0, falsePositive: 0, dismissed: 0 });
 
     if (reports.length === 0) {
       const li = document.createElement("li");
-      li.textContent = "No reports saved on this device yet.";
+      li.textContent = "No reports or dismissals saved on this device yet.";
       reportsList.appendChild(li);
       return;
     }
@@ -241,13 +329,23 @@
       top.className = "report-item-top";
 
       const label = document.createElement("span");
-      label.textContent = r.type === "false_positive" ? "False Positive" : "Scam Report";
+      if (r.type === "false_positive") label.textContent = "False Positive";
+      else if (r.type === "dismissed") label.textContent = "Dismissed";
+      else label.textContent = "Scam Report";
+
       const target = document.createElement("span");
       target.textContent = r.domain || r.url || "Unknown";
 
       top.appendChild(label);
       top.appendChild(target);
       li.appendChild(top);
+
+      if (r.timestamp) {
+        const meta = document.createElement("div");
+        meta.className = "report-item-meta";
+        meta.textContent = formatTimestamp(r.timestamp);
+        li.appendChild(meta);
+      }
 
       if (r.note) {
         const note = document.createElement("div");
@@ -285,7 +383,9 @@
     renderSettings(resp.settings);
     renderStatus(resp.status, resp.settings);
     renderBlocklistMeta(resp.blocklistInfo, resp.syncMeta);
-    reportsCount.textContent = String(resp.reportsCount || 0);
+    renderAllowlist(resp.allowlist || []);
+    feedUrlInput.value = resp.remoteFeedUrl || "";
+    renderReportStats(resp.reportStats || { total: resp.reportsCount || 0, scam: 0, falsePositive: 0, dismissed: 0 });
 
     // Pre-fill report target input safely
     if (resp.status && resp.status.details && resp.status.details.senderEmail) {
@@ -329,6 +429,77 @@
   customEditDist.addEventListener("change", updateCustomSetting);
   customUrgencyThreshold.addEventListener("change", updateCustomSetting);
   customBannerTrigger.addEventListener("change", updateCustomSetting);
+
+  saveFeedUrlBtn.addEventListener("click", async () => {
+    const raw = feedUrlInput.value.trim();
+    feedUrlFeedback.classList.remove("feed-error", "feed-ok");
+    if (raw) {
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== "https:") {
+          feedUrlFeedback.textContent = "Only https:// URLs are allowed for privacy and security.";
+          feedUrlFeedback.classList.add("feed-error");
+          return;
+        }
+        if (parsed.username || parsed.password) {
+          feedUrlFeedback.textContent = "Feed URL must not include a username or password.";
+          feedUrlFeedback.classList.add("feed-error");
+          return;
+        }
+      } catch {
+        feedUrlFeedback.textContent = "Enter a valid https:// URL or leave blank for the local list.";
+        feedUrlFeedback.classList.add("feed-error");
+        return;
+      }
+    }
+
+    saveFeedUrlBtn.disabled = true;
+    const resp = await sendMessage({ type: "SET_BLOCKLIST_FEED_URL", url: raw });
+    saveFeedUrlBtn.disabled = false;
+
+    if (!resp || !resp.ok) {
+      feedUrlFeedback.textContent = (resp && resp.error) || "Could not save feed URL.";
+      feedUrlFeedback.classList.add("feed-error");
+      return;
+    }
+
+    feedUrlInput.value = resp.remoteFeedUrl || "";
+    if (!resp.remoteFeedUrl) {
+      feedUrlFeedback.textContent = "Cleared — using bundled local blocklist.";
+      feedUrlFeedback.classList.add("feed-ok");
+      renderBlocklistMeta(resp.blocklistInfo, resp.syncMeta);
+    } else {
+      feedUrlFeedback.textContent = "HTTPS feed URL saved. Click 'Sync blocklist now' to update.";
+      feedUrlFeedback.classList.add("feed-ok");
+    }
+  });
+
+  toggleAllowlistBtn.addEventListener("click", () => {
+    const willOpen = allowlistPanel.hidden;
+    allowlistPanel.hidden = !willOpen;
+    toggleAllowlistBtn.textContent = willOpen ? "Hide" : "Manage";
+  });
+
+  addAllowlistBtn.addEventListener("click", async () => {
+    const domain = allowlistInput.value.trim();
+    allowlistFeedback.classList.remove("feed-error", "feed-ok");
+    if (!domain) {
+      allowlistFeedback.textContent = "Enter a domain like example.com.";
+      allowlistFeedback.classList.add("feed-error");
+      return;
+    }
+    const resp = await sendMessage({ type: "ADD_ALLOWLIST_DOMAIN", domain });
+    if (!resp || !resp.ok) {
+      allowlistFeedback.textContent = (resp && resp.error) || "Invalid domain name.";
+      allowlistFeedback.classList.add("feed-error");
+      return;
+    }
+    allowlistInput.value = "";
+    allowlistFeedback.textContent = `Added ${resp.domain} to local trusted domains.`;
+    allowlistFeedback.classList.add("feed-ok");
+    renderAllowlist(resp.allowlist);
+    if (resp.status) renderStatus(resp.status, currentSettings);
+  });
 
   toggleFamilyAlert.addEventListener("change", () => {
     const enabled = toggleFamilyAlert.checked;
@@ -374,7 +545,7 @@
     });
 
     if (resp && resp.ok) {
-      reportsCount.textContent = String(resp.reportsCount);
+      renderReportStats(resp.reportStats || { total: resp.reportsCount, scam: 0, falsePositive: 0, dismissed: 0 });
       reportNoteInput.value = "";
       reportFeedback.textContent = type === "false_positive"
         ? "Saved locally (false positive)."
@@ -394,10 +565,24 @@
     }
   });
 
+  exportReportsBtn.addEventListener("click", async () => {
+    const resp = await sendMessage({ type: "EXPORT_REPORTS" });
+    if (!resp || !resp.ok || !resp.payload) return;
+    const blob = new Blob([JSON.stringify(resp.payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `local-shield-reports-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
   clearReportsBtn.addEventListener("click", async () => {
     const resp = await sendMessage({ type: "CLEAR_REPORTS" });
     if (resp && resp.ok) {
-      reportsCount.textContent = "0";
+      renderReportStats(resp.reportStats);
       refreshReportsList();
     }
   });

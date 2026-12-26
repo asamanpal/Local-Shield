@@ -48,6 +48,8 @@
     "\u0442": "t", "\u0422": "t", // Cyrillic т, Т
     "\u04bb": "h", "\u041d": "h", // Cyrillic һ, Н
     "\u0432": "b", "\u0412": "b", // Cyrillic в, В
+    "\u04cf": "l", "\u04c0": "l", // Cyrillic palochka ӏ, Ӏ
+    "\u0433": "r", "\u043f": "n", "\u0448": "w", "\u0458": "j", // Cyrillic г, п, ш, ј
     "\u03b1": "a", "\u0391": "a", // Greek α, Α
     "\u03b5": "e", "\u0395": "e", // Greek ε, Ε
     "\u03bf": "o", "\u039f": "o", // Greek ο, Ο
@@ -55,14 +57,28 @@
     "\u03b9": "i", "\u0399": "i", // Greek ι, Ι
     "\u03ba": "k", "\u039a": "k", // Greek κ, Κ
     "\u03bd": "v", "\u039d": "n", // Greek ν, Ν
-    "\u03c5": "u", "\u03c4": "t",
+    "\u03c5": "u", "\u03c4": "t", "\u03bc": "m", "\u03c7": "x", "\u03b7": "n", "\u03c2": "c",
     "\u00e0": "a", "\u00e1": "a", "\u00e2": "a", "\u00e3": "a", "\u00e4": "a", "\u00e5": "a",
     "\u00e8": "e", "\u00e9": "e", "\u00ea": "e", "\u00eb": "e",
     "\u00ec": "i", "\u00ed": "i", "\u00ee": "i", "\u00ef": "i",
     "\u00f2": "o", "\u00f3": "o", "\u00f4": "o", "\u00f5": "o", "\u00f6": "o",
     "\u00f9": "u", "\u00fa": "u", "\u00fb": "u", "\u00fc": "u",
-    "\u00f1": "n", "\u00e7": "c", "\u0131": "i", "\u0142": "l", "\u0261": "g"
+    "\u00f1": "n", "\u00e7": "c", "\u0131": "i", "\u0142": "l", "\u0261": "g", "\u0251": "a", "\u0180": "b"
   };
+
+  // Urgency/pressure rule IDs that amplify risk when paired with URL shorteners
+  const URGENCY_RULE_IDS = new Set([
+    "urgent-time-pressure",
+    "account-suspension",
+    "credential-request",
+    "india-kyc-expire",
+    "india-upi-pin",
+    "india-utility-cutoff",
+    "india-aadhaar-sim",
+    "courier-fee",
+    "tax-refund-threat",
+    "secrecy-coercion"
+  ]);
 
   // Words commonly paired with brand names on phishing domains
   const PHISHING_DOMAIN_KEYWORDS = [
@@ -299,17 +315,131 @@
   }
 
   /**
+   * Check whether a hostname/domain is present in a user-managed local allowlist.
+   */
+  function isHostAllowlisted(hostnameOrDomain, allowlist) {
+    if (!Array.isArray(allowlist) || allowlist.length === 0) return false;
+    const clean = safeLower(hostnameOrDomain).replace(/\.+$/, "").replace(/^www\./, "");
+    if (!clean) return false;
+    for (const raw of allowlist) {
+      const entry = safeLower(raw).replace(/\.+$/, "").replace(/^www\./, "");
+      if (!entry || entry === "*") continue;
+      if (clean === entry || clean.endsWith("." + entry)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Compact RFC 3492 Punycode decoder for a single DNS label (without "xn--" prefix).
+   * Returns null if malformed.
+   */
+  function decodePunycodeLabel(label) {
+    const clean = safeLower(label);
+    if (!clean.startsWith("xn--")) return clean;
+    const input = clean.slice(4);
+    if (!input) return null;
+
+    const base = 36;
+    const tMin = 1;
+    const tMax = 26;
+    const skew = 38;
+    const damp = 700;
+    const initialBias = 72;
+    const initialN = 0x80;
+    const maxInt = 0x7fffffff;
+
+    function adapt(delta, numPoints, firstTime) {
+      let d = firstTime ? Math.floor(delta / damp) : (delta >> 1);
+      d += Math.floor(d / numPoints);
+      let k = 0;
+      while (d > (((base - tMin) * tMax) >> 1)) {
+        d = Math.floor(d / (base - tMin));
+        k += base;
+      }
+      return k + Math.floor(((base - tMin + 1) * d) / (d + skew));
+    }
+
+    function basicToDigit(code) {
+      if (code >= 0x30 && code <= 0x39) return 26 + (code - 0x30); // 0-9
+      if (code >= 0x61 && code <= 0x7a) return code - 0x61;        // a-z
+      return base;
+    }
+
+    const output = [];
+    const basicEnd = input.lastIndexOf("-");
+    if (basicEnd > 0) {
+      for (let j = 0; j < basicEnd; j++) {
+        const code = input.charCodeAt(j);
+        if (code >= 0x80) return null;
+        output.push(code);
+      }
+    }
+
+    let n = initialN;
+    let i = 0;
+    let bias = initialBias;
+    let idx = basicEnd > 0 ? basicEnd + 1 : 0;
+
+    while (idx < input.length) {
+      const oldI = i;
+      let w = 1;
+      for (let k = base; ; k += base) {
+        if (idx >= input.length) return null;
+        const digit = basicToDigit(input.charCodeAt(idx++));
+        if (digit >= base) return null;
+        if (digit > Math.floor((maxInt - i) / w)) return null;
+        i += digit * w;
+        const t = k <= bias ? tMin : (k >= bias + tMax ? tMax : k - bias);
+        if (digit < t) break;
+        const maxW = base - t;
+        if (w > Math.floor(maxInt / maxW)) return null;
+        w *= maxW;
+      }
+
+      const outLen = output.length + 1;
+      bias = adapt(i - oldI, outLen, oldI === 0);
+      if (Math.floor(i / outLen) > maxInt - n) return null;
+      n += Math.floor(i / outLen);
+      i %= outLen;
+
+      if (n > 0x10ffff) return null;
+      output.splice(i++, 0, n);
+    }
+
+    try {
+      return String.fromCodePoint.apply(null, output);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Decode any Punycode ("xn--") labels inside a hostname into Unicode.
+   */
+  function decodePunycodeDomain(hostname) {
+    const clean = safeLower(hostname);
+    if (!clean || !clean.includes("xn--")) return clean;
+    return clean
+      .split(".")
+      .map((label) => (label.startsWith("xn--") ? (decodePunycodeLabel(label) || label) : label))
+      .join(".");
+  }
+
+  /**
    * Detect mixed Unicode scripts or Punycode (IDN) labels in a hostname.
    */
   function inspectUnicodeAndPunycode(hostname) {
     const raw = safeLower(hostname);
     const hasPunycode = raw.split(".").some((label) => label.startsWith("xn--"));
+    const decoded = hasPunycode ? decodePunycodeDomain(raw) : raw;
     let hasNonAscii = false;
     let hasLatin = false;
     let hasCyrillic = false;
     let hasGreek = false;
 
-    for (const ch of raw) {
+    for (const ch of decoded) {
       const code = ch.codePointAt(0);
       if (code > 127) hasNonAscii = true;
       if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
@@ -322,7 +452,7 @@
     }
 
     const mixedScript = hasLatin && (hasCyrillic || hasGreek);
-    return { hasPunycode, hasNonAscii, mixedScript, hasCyrillic, hasGreek };
+    return { hasPunycode, hasNonAscii, mixedScript, hasCyrillic, hasGreek, decoded };
   }
 
   /**
@@ -333,8 +463,12 @@
     if (!text) return "";
     let out = "";
     for (const ch of safeLower(text)) {
+      const code = ch.codePointAt(0);
       if (UNICODE_CONFUSABLES[ch]) {
         out += UNICODE_CONFUSABLES[ch];
+      } else if (code >= 0xff01 && code <= 0xff5e) {
+        // Full-width ASCII variants
+        out += String.fromCharCode(code - 0xfee0).toLowerCase();
       } else if (digitAsLetter === "l" && ch === "1") {
         out += "l";
       } else if (digitAsLetter === "i" && ch === "1") {
@@ -420,12 +554,20 @@
    * Find the closest impersonated protected brand using normalized Levenshtein distance
    * combined with homoglyph/digit-swap and hyphenated spoof checks.
    */
-  function findBestBrandLookalike(hostname, brands, maxEditDistance) {
-    const { hostname: cleanHost, registrableDomain: regDomain, label: mainLabel } = normalizeDomain(hostname);
+  function findBestBrandLookalike(hostname, brands, maxEditDistance, metaOpts) {
+    const rawNorm = normalizeDomain(hostname);
+    const decodedHost = decodePunycodeDomain(rawNorm.hostname);
+    const { hostname: cleanHost, registrableDomain: regDomain, label: mainLabel } = normalizeDomain(decodedHost);
     if (!regDomain || !mainLabel) return null;
 
-    const officialMatch = findOfficialBrandForHost(cleanHost, brands);
+    const officialMatch = findOfficialBrandForHost(rawNorm.hostname, brands);
     if (officialMatch) return null;
+
+    const inputHadPunycode = rawNorm.hostname.split(".").some((lbl) => lbl.startsWith("xn--"));
+    const originalHadNonAscii = metaOpts && typeof metaOpts.originalInput === "string"
+      ? /[^\x00-\x7f]/.test(metaOpts.originalInput)
+      : /[^\x00-\x7f]/.test(rawNorm.hostname);
+    const punycodeMatchType = (inputHadPunycode && !originalHadNonAscii) ? "punycode" : "homoglyph";
 
     const allowedMaxDist = Number.isFinite(maxEditDistance)
       ? Math.min(3, Math.max(1, Math.round(maxEditDistance)))
@@ -452,10 +594,11 @@
             return {
               brand,
               officialDomain: officialNorm.registrableDomain,
-              candidateDomain: regDomain,
+              candidateDomain: rawNorm.registrableDomain,
+              decodedDomain: regDomain,
               editDistance: 0,
               similarity: 1,
-              matchType: "wrong-tld"
+              matchType: inputHadPunycode ? punycodeMatchType : "wrong-tld"
             };
           }
           continue;
@@ -466,14 +609,16 @@
           return {
             brand,
             officialDomain: officialNorm.registrableDomain,
-            candidateDomain: regDomain,
+            candidateDomain: rawNorm.registrableDomain,
+            decodedDomain: regDomain,
             editDistance: levenshtein(mainLabel, bLabel),
             similarity: computeSimilarity(mainLabel, bLabel),
             matchType: "hyphenated-spoof"
           };
         }
 
-        // 3. Homoglyph / digit-substitution exact match (e.g. paypa1.com, pаypal.com, arnazon.com)
+        // 3. Homoglyph / digit-substitution / punycode-decoded exact match
+        // (e.g. paypa1.com, pаypal.com, xn--pple-43d.com, arnazon.com)
         if (
           normL === bLabel ||
           normI === bLabel ||
@@ -483,10 +628,11 @@
           return {
             brand,
             officialDomain: officialNorm.registrableDomain,
-            candidateDomain: regDomain,
+            candidateDomain: rawNorm.registrableDomain,
+            decodedDomain: regDomain,
             editDistance: rawDist,
             similarity: computeSimilarity(mainLabel, bLabel),
-            matchType: "homoglyph"
+            matchType: inputHadPunycode ? punycodeMatchType : "homoglyph"
           };
         }
 
@@ -514,10 +660,11 @@
               best = {
                 brand,
                 officialDomain: officialNorm.registrableDomain,
-                candidateDomain: regDomain,
+                candidateDomain: rawNorm.registrableDomain,
+                decodedDomain: regDomain,
                 editDistance: minDist,
                 similarity: normSimilarity,
-                matchType: "typosquat"
+                matchType: inputHadPunycode ? punycodeMatchType : "typosquat"
               };
             }
           }
@@ -548,26 +695,12 @@
     const normI = normalizeHomoglyphs(mainLabel, "i");
     const unicodeInfo = inspectUnicodeAndPunycode(originalInput || cleanHost);
     const rawUnicodeCheck = inspectUnicodeAndPunycode(cleanHost);
+    const decodedNorm = normalizeDomain(rawUnicodeCheck.decoded || cleanHost);
 
     let impersonatedBrand = null;
     let lookalikeMatch = null;
 
-    // 1. Mixed-script or Punycode IDN check
-    if (unicodeInfo.mixedScript || rawUnicodeCheck.mixedScript) {
-      findings.push({
-        weight: 60,
-        code: "mixed-script-homoglyph",
-        reason: "This website address mixes letters from different alphabets to disguise itself as another site."
-      });
-    } else if (unicodeInfo.hasPunycode || rawUnicodeCheck.hasPunycode) {
-      findings.push({
-        weight: 30,
-        code: "punycode-domain",
-        reason: "This website address uses encoded special characters (Punycode), which scammers sometimes use to mimic trusted names."
-      });
-    }
-
-    // 2. Misleading subdomain containing the full official domain (e.g. paypal.com.evil.xyz)
+    // 1. Misleading subdomain containing the full official domain (e.g. paypal.com.evil.xyz)
     if (subdomainPart) {
       for (const brand of brands) {
         const fullOfficialDomains = (brand.domains || []).map((d) => normalizeDomain(d).registrableDomain);
@@ -595,8 +728,8 @@
       }
     }
 
-    // 3. Normalized Levenshtein, homoglyph, hyphenated spoof & wrong-TLD analysis
-    const match = findBestBrandLookalike(cleanHost, brands, maxEditDistance);
+    // 2. Normalized Levenshtein, homoglyph, Punycode, hyphenated spoof & wrong-TLD analysis
+    const match = findBestBrandLookalike(cleanHost, brands, maxEditDistance, { originalInput });
     if (match) {
       impersonatedBrand = match.brand;
       lookalikeMatch = {
@@ -608,12 +741,22 @@
         matchType: match.matchType
       };
 
-      if (match.matchType === "homoglyph") {
+      if (match.matchType === "punycode") {
+        findings.push({
+          weight: 58,
+          code: "punycode-lookalike",
+          brand: match.brand.name,
+          reason: `This website address uses encoded Punycode characters (${regDomain}) to imitate the official ${match.brand.name} site (${match.officialDomain}).`
+        });
+      } else if (match.matchType === "homoglyph") {
+        const isUnicodeConfusable = unicodeInfo.mixedScript || unicodeInfo.hasNonAscii || rawUnicodeCheck.mixedScript;
         findings.push({
           weight: 62,
-          code: "homoglyph-lookalike",
+          code: isUnicodeConfusable ? "mixed-script-homoglyph" : "homoglyph-lookalike",
           brand: match.brand.name,
-          reason: `This website address (${regDomain}) uses lookalike letters or numbers to imitate the official ${match.brand.name} site (${match.officialDomain}).`
+          reason: isUnicodeConfusable
+            ? `This website address (${decodedNorm.registrableDomain}) uses lookalike letters from another alphabet to imitate ${match.brand.name} (${match.officialDomain}).`
+            : `This website address (${regDomain}) uses lookalike letters or numbers to imitate the official ${match.brand.name} site (${match.officialDomain}).`
         });
       } else if (match.matchType === "hyphenated-spoof") {
         findings.push({
@@ -639,6 +782,21 @@
         });
       }
       return { findings, officialMatch: null, impersonatedBrand, lookalikeMatch };
+    }
+
+    // 3. Mixed-script or Punycode IDN check when no specific protected brand matched
+    if (unicodeInfo.mixedScript || rawUnicodeCheck.mixedScript) {
+      findings.push({
+        weight: 60,
+        code: "mixed-script-homoglyph",
+        reason: "This website address mixes letters from different alphabets to disguise itself as another site."
+      });
+    } else if (unicodeInfo.hasPunycode || rawUnicodeCheck.hasPunycode) {
+      findings.push({
+        weight: 30,
+        code: "punycode-domain",
+        reason: "This website address uses encoded special characters (Punycode), which scammers sometimes use to mimic trusted names."
+      });
     }
 
     // 4. Brand name (including homoglyph-normalized) combined with phishing words in domain/subdomain
@@ -711,11 +869,24 @@
         return target;
       }
     }
+    if (host.endsWith("safelinks.protection.outlook.com")) {
+      const target = u.searchParams.get("url");
+      if (target && /^https?:\/\//i.test(target)) {
+        return target;
+      }
+    }
+    if ((host === "l.facebook.com" || host === "lm.facebook.com") && u.pathname === "/l.php") {
+      const target = u.searchParams.get("u");
+      if (target && /^https?:\/\//i.test(target)) {
+        return target;
+      }
+    }
     return rawHref;
   }
 
   /**
-   * Try to extract a domain or URL explicitly written inside visible link text.
+   * Try to extract a domain or URL explicitly written inside visible link or sender display text.
+   * Handles both bare URLs ("paypal.com/login") and short phrases ("Visit paypal.com now").
    */
   function extractDomainFromText(text) {
     if (!text || typeof text !== "string") return null;
@@ -728,7 +899,33 @@
       }
       return candidate;
     }
+
+    // Check embedded URL or domain inside short anchor/display text
+    if (trimmed.length <= 120) {
+      const embeddedMatch = trimmed.match(/(?:https?:\/\/|www\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,})(?:[/?#][^\s]*)?/i);
+      if (embeddedMatch && embeddedMatch[1]) {
+        const candidate = embeddedMatch[1].toLowerCase();
+        if (/\.(pdf|doc|docx|xls|xlsx|png|jpg|jpeg|gif|zip|txt|csv|html?|php|jsp|aspx?)$/i.test(candidate)) {
+          return null;
+        }
+        return candidate;
+      }
+    }
     return null;
+  }
+
+  /**
+   * Extract an email domain or standalone domain appearing inside a sender display name
+   * (e.g. "security@paypal.com" or "PayPal (paypal.com)").
+   */
+  function extractDomainFromDisplayName(displayName) {
+    if (!displayName || typeof displayName !== "string") return null;
+    const clean = displayName.trim();
+    const emailMatch = clean.match(/[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})/i);
+    if (emailMatch && emailMatch[1]) {
+      return getRegistrableDomain(emailMatch[1]);
+    }
+    return extractDomainFromText(clean) ? getRegistrableDomain(extractDomainFromText(clean)) : null;
   }
 
   /**
@@ -779,6 +976,33 @@
     const regDomain = getRegistrableDomain(hostname);
     const tld = getTld(hostname);
     const brands = Array.isArray(list.protectedBrands) ? list.protectedBrands : [];
+
+    // 0. Local user allowlist suppression
+    if (isHostAllowlisted(hostname, opts.allowlist) || isHostAllowlisted(regDomain, opts.allowlist)) {
+      return {
+        level: "safe",
+        score: 0,
+        reasons: [],
+        details: {
+          type: "url",
+          url: rawUrl,
+          hostname,
+          registrableDomain: regDomain,
+          tld,
+          allowlisted: true,
+          isOfficialBrand: false,
+          officialBrand: null,
+          impersonatedBrand: null,
+          lookalikeMatch: null,
+          isShortener: false,
+          sensitivityMode: sensitivityCfg.mode,
+          bannerTrigger: sensitivityCfg.bannerTrigger,
+          shouldShowBanner: false,
+          signals: []
+        },
+        suggestedOfficialSite: null
+      };
+    }
 
     // 1. Exact or subdomain match against local/remote known phishing blocklist
     const blockedDomains = Array.isArray(list.knownPhishingDomains) ? list.knownPhishingDomains : [];
@@ -1175,11 +1399,29 @@
 
     const officialForSender = findOfficialBrandForHost(senderDomain, brands);
     if (displayName && !officialForSender) {
+      // A. Display name embeds an email or domain that does not match the actual sender domain
+      const displayedDomain = extractDomainFromDisplayName(displayName);
+      if (displayedDomain && displayedDomain !== senderReg) {
+        const displayedBrand = findOfficialBrandForHost(displayedDomain, brands);
+        findings.push({
+          weight: 40,
+          code: "sender-display-name-domain-spoof",
+          reason: `The sender's display name shows "${displayedDomain}", but the email actually came from "${senderReg}".`
+        });
+        if (displayedBrand) {
+          suggestedOfficialSite = { name: displayedBrand.name, url: displayedBrand.officialUrl };
+        }
+      }
+
+      // B. Display name mentions a protected brand name (including homoglyph-normalized)
       const lowerName = safeLower(displayName);
+      const normNameL = normalizeHomoglyphs(lowerName, "l");
+      const normNameI = normalizeHomoglyphs(lowerName, "i");
       for (const brand of brands) {
         const kwMatch = (brand.keywords || []).some((kw) => {
           const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          return new RegExp(`\\b${escaped}\\b`, "i").test(lowerName);
+          const re = new RegExp(`\\b${escaped}\\b`, "i");
+          return re.test(lowerName) || re.test(normNameL) || re.test(normNameI);
         });
         if (kwMatch) {
           if (freeDomains.has(senderReg)) {
@@ -1195,7 +1437,9 @@
               reason: `The sender name mentions ${brand.name}, but the email actually came from "${senderReg}".`
             });
           }
-          suggestedOfficialSite = { name: brand.name, url: brand.officialUrl };
+          if (!suggestedOfficialSite) {
+            suggestedOfficialSite = { name: brand.name, url: brand.officialUrl };
+          }
           break;
         }
       }
@@ -1244,6 +1488,72 @@
       if (reason && !seenReasons.has(reason)) {
         seenReasons.add(reason);
         weightedReasons.push({ weight, reason });
+      }
+    }
+
+    // 0. Check local user allowlist for page host or email sender domain
+    if (mode !== "email" && ctx.url) {
+      const parsedPage = parseUrl(ctx.url);
+      if (parsedPage && !parsedPage.ignored && isHostAllowlisted(parsedPage.url.hostname, opts.allowlist)) {
+        const host = safeLower(parsedPage.url.hostname);
+        return {
+          level: "safe",
+          score: 0,
+          reasons: [],
+          details: {
+            mode,
+            url: ctx.url,
+            hostname: host,
+            senderDomain: null,
+            senderEmail: null,
+            senderName: null,
+            allowlisted: true,
+            isOfficialBrand: false,
+            officialBrand: null,
+            lookalikeMatch: null,
+            flaggedLinksCount: 0,
+            flaggedLinks: [],
+            matchedRules: [],
+            signalCodes: ["allowlisted"],
+            blocklistVersion: list.version || "unknown",
+            sensitivityMode: sensitivityCfg.mode,
+            bannerTrigger: sensitivityCfg.bannerTrigger,
+            shouldShowBanner: false
+          },
+          suggestedOfficialSite: null
+        };
+      }
+    } else if (mode === "email" && ctx.sender && ctx.sender.email) {
+      const em = safeLower(ctx.sender.email);
+      const atIdx = em.lastIndexOf("@");
+      const sDom = atIdx >= 0 ? getRegistrableDomain(em.slice(atIdx + 1)) : "";
+      if (sDom && isHostAllowlisted(sDom, opts.allowlist)) {
+        return {
+          level: "safe",
+          score: 0,
+          reasons: [],
+          details: {
+            mode,
+            url: ctx.url || "",
+            hostname: sDom,
+            senderDomain: sDom,
+            senderEmail: ctx.sender.email,
+            senderName: ctx.sender.name || null,
+            allowlisted: true,
+            isOfficialBrand: false,
+            officialBrand: null,
+            lookalikeMatch: null,
+            flaggedLinksCount: 0,
+            flaggedLinks: [],
+            matchedRules: [],
+            signalCodes: ["allowlisted"],
+            blocklistVersion: list.version || "unknown",
+            sensitivityMode: sensitivityCfg.mode,
+            bannerTrigger: sensitivityCfg.bannerTrigger,
+            shouldShowBanner: false
+          },
+          suggestedOfficialSite: null
+        };
       }
     }
 
@@ -1330,7 +1640,18 @@
       }
     }
 
-    // 5. Password field on an already-suspicious/unofficial lookalike page
+    // 5. URL shortener paired with urgency cues — advise visiting official site directly
+    const shortenerLink = flaggedLinks.find((l) => l && l.issue === "shortener");
+    const hasUrgencyCue = matchedRules.some((r) => r && URGENCY_RULE_IDS.has(r.id));
+    if (shortenerLink && hasUrgencyCue && !(urlResult && urlResult.details.isOfficialBrand && mode === "page")) {
+      add(
+        18,
+        `This message combines urgent wording with a shortened link (${shortenerLink.actualDomain}) that hides its real destination. Visit the official site directly instead of clicking it.`,
+        "shortener-with-urgency"
+      );
+    }
+
+    // 6. Password field on an already-suspicious/unofficial lookalike page
     if (ctx.hasPasswordField && mode === "page" && urlResult && !urlResult.details.isOfficialBrand && score > 0) {
       add(22, "This page asks for a password even though it shows other warning signs.", "password-on-risky-page");
     }
@@ -1394,12 +1715,17 @@
     getRegistrableDomain,
     getMainLabel,
     isIpAddress,
+    isHostAllowlisted,
     levenshtein,
     computeSimilarity,
+    decodePunycodeLabel,
+    decodePunycodeDomain,
     normalizeHomoglyphs,
     inspectUnicodeAndPunycode,
     findBestBrandLookalike,
     unwrapRedirectUrl,
+    extractDomainFromText,
+    extractDomainFromDisplayName,
     analyzeUrl,
     analyzeLinks,
     analyzeText,

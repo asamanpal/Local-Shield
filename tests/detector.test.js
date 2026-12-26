@@ -10,6 +10,7 @@ const path = require("path");
 
 const detector = require("../engine/detector.js");
 const blocklistSync = require("../engine/blocklist-sync.js");
+const storage = require("../engine/storage.js");
 const blocklist = JSON.parse(
   fs.readFileSync(path.join(__dirname, "../data/blocklist.json"), "utf8")
 );
@@ -344,6 +345,253 @@ function assertValidResultShape(result) {
     assert.strictEqual(blocklistSync.isAllowedFeedUrl("http://localhost:8080/list.json"), true);
     assert.strictEqual(blocklistSync.isAllowedFeedUrl("http://example.org/list.json"), false);
     assert.strictEqual(blocklistSync.isAllowedFeedUrl("https://user:pass@example.org/list.json"), false);
+  });
+
+  console.log("\n8. Unicode Homoglyph & Punycode Spoof Detection");
+  await check("Cyrillic 'а' in pаypal.com sets matchType='homoglyph' and identifies PayPal", () => {
+    const res = detector.analyzeUrl("https://p\u0430ypal.com/signin", blocklist);
+    assertValidResultShape(res);
+    assert.strictEqual(res.level, "high");
+    assert.ok(res.details.lookalikeMatch);
+    assert.strictEqual(res.details.lookalikeMatch.brand, "PayPal");
+    assert.strictEqual(res.details.lookalikeMatch.officialDomain, "paypal.com");
+    assert.strictEqual(res.details.lookalikeMatch.matchType, "homoglyph");
+  });
+
+  await check("Greek 'ο' in gοοgle.com sets matchType='homoglyph' and identifies Google", () => {
+    const res = detector.analyzeUrl("https://g\u03bf\u03bfgle.com/login", blocklist);
+    assertValidResultShape(res);
+    assert.strictEqual(res.level, "high");
+    assert.ok(res.details.lookalikeMatch);
+    assert.strictEqual(res.details.lookalikeMatch.brand, "Google");
+    assert.strictEqual(res.details.lookalikeMatch.matchType, "homoglyph");
+  });
+
+  await check("Multi-char Cyrillic homoglyph (аррӏе.com) identifies Apple", () => {
+    const res = detector.analyzeUrl("https://\u0430\u0440\u0440\u04cf\u0435.com/account", blocklist);
+    assertValidResultShape(res);
+    assert.strictEqual(res.level, "high");
+    assert.ok(res.details.lookalikeMatch);
+    assert.strictEqual(res.details.lookalikeMatch.brand, "Apple");
+    assert.strictEqual(res.details.lookalikeMatch.matchType, "homoglyph");
+  });
+
+  await check("Punycode xn--pple-43d.com decodes and sets matchType='punycode' for Apple", () => {
+    assert.strictEqual(detector.decodePunycodeDomain("xn--pple-43d.com"), "\u0430pple.com");
+    const res = detector.analyzeUrl("https://xn--pple-43d.com/login", blocklist);
+    assertValidResultShape(res);
+    assert.strictEqual(res.level, "high");
+    assert.ok(res.details.lookalikeMatch);
+    assert.strictEqual(res.details.lookalikeMatch.brand, "Apple");
+    assert.strictEqual(res.details.lookalikeMatch.matchType, "punycode");
+  });
+
+  await check("Punycode xn--pypal-4ve.com decodes and sets matchType='punycode' for PayPal", () => {
+    const res = detector.analyzeUrl("https://xn--pypal-4ve.com/signin", blocklist);
+    assertValidResultShape(res);
+    assert.strictEqual(res.level, "high");
+    assert.ok(res.details.lookalikeMatch);
+    assert.strictEqual(res.details.lookalikeMatch.brand, "PayPal");
+    assert.strictEqual(res.details.lookalikeMatch.matchType, "punycode");
+  });
+
+  await check("Non-brand Punycode domain is still flagged without inventing a brand", () => {
+    const res = detector.analyzeUrl("https://xn--bcher-kva.example/info", blocklist);
+    assertValidResultShape(res);
+    assert.ok(LEVEL_RANK[res.level] >= LEVEL_RANK.suspicious);
+    assert.strictEqual(res.details.lookalikeMatch, null);
+  });
+
+  console.log("\n9. URL Mismatch, Redirect Unwrapping & Shortener + Urgency");
+  await check("Embedded domain inside anchor text ('Visit paypal.com now') catches mismatch", () => {
+    const res = detector.analyzeLinks(
+      [{ text: "Visit paypal.com now", href: "https://totally-different-site.net/login" }],
+      blocklist,
+      ""
+    );
+    assert.ok(res.findings.some((f) => f.code === "link-text-mismatch"));
+    assert.strictEqual(res.flaggedLinks[0].displayedDomain, "paypal.com");
+    assert.strictEqual(res.flaggedLinks[0].actualDomain, "totally-different-site.net");
+  });
+
+  await check("Document filenames like invoice.pdf are not misread as domains", () => {
+    assert.strictEqual(detector.extractDomainFromText("Download invoice.pdf"), null);
+    assert.strictEqual(detector.extractDomainFromText("report-2026.xlsx"), null);
+  });
+
+  await check("Outlook SafeLinks and Facebook redirect wrappers unwrap cleanly", () => {
+    const outlook = detector.unwrapRedirectUrl(
+      "https://nam10.safelinks.protection.outlook.com/?url=https%3A%2F%2Fpaypal-login-alert.xyz%2Fverify&data=05"
+    );
+    assert.strictEqual(outlook, "https://paypal-login-alert.xyz/verify");
+    const fb = detector.unwrapRedirectUrl(
+      "https://l.facebook.com/l.php?u=https%3A%2F%2Fpaypa1.com%2Freset&h=AT0"
+    );
+    assert.strictEqual(fb, "https://paypa1.com/reset");
+  });
+
+  await check("Shortener alone in benign email stays safe, but shortener + urgency warns and advises direct visit", () => {
+    const benign = detector.analyze(
+      {
+        mode: "email",
+        title: "Weekly meetup notes",
+        sender: { name: "Community Club", email: "notes@community-club.org" },
+        text: "Thanks for joining Saturday! Here are the slides from the talk.",
+        links: [{ text: "View slides", href: "https://bit.ly/meetup-slides" }]
+      },
+      blocklist
+    );
+    assert.strictEqual(benign.level, "safe");
+
+    const urgent = detector.analyze(
+      {
+        mode: "email",
+        title: "Urgent action required",
+        sender: { name: "Account Team", email: "alerts@generic-mail.net" },
+        text: "Act immediately within 24 hours or your account will be suspended.",
+        links: [{ text: "Review now", href: "https://bit.ly/urgent-check" }]
+      },
+      blocklist
+    );
+    assertValidResultShape(urgent);
+    assert.ok(LEVEL_RANK[urgent.level] >= LEVEL_RANK.suspicious);
+    assert.ok(urgent.details.signalCodes.includes("shortener-with-urgency"));
+    assert.ok(
+      urgent.reasons.some((r) => r.toLowerCase().includes("official site directly")),
+      `Expected advice to visit official site directly, got: ${JSON.stringify(urgent.reasons)}`
+    );
+  });
+
+  console.log("\n10. Gmail Display-Name Spoofing");
+  await check("Display name embedding official email/domain from mismatched sender is flagged", () => {
+    const res = detector.analyze(
+      {
+        mode: "email",
+        title: "Receipt attached",
+        sender: { name: "security@paypal.com", email: "mailer@untrusted-host.net" },
+        text: "Please check your latest receipt.",
+        links: []
+      },
+      blocklist
+    );
+    assertValidResultShape(res);
+    assert.ok(LEVEL_RANK[res.level] >= LEVEL_RANK.suspicious);
+    assert.ok(res.details.signalCodes.includes("sender-display-name-domain-spoof"));
+    assert.ok(res.suggestedOfficialSite && res.suggestedOfficialSite.name === "PayPal");
+  });
+
+  await check("Display name using homoglyph brand name ('Pаypal Support') is caught", () => {
+    const res = detector.analyzeSender(
+      { name: "P\u0430ypal Support", email: "help@other-domain.net" },
+      blocklist
+    );
+    assert.ok(res.findings.some((f) => f.code === "sender-display-name-mismatch"));
+    assert.ok(res.suggestedOfficialSite && res.suggestedOfficialSite.name === "PayPal");
+  });
+
+  await check("Genuine official sender with matching display name stays safe", () => {
+    const res = detector.analyze(
+      {
+        mode: "email",
+        title: "Your PayPal receipt",
+        sender: { name: "PayPal (service@paypal.com)", email: "service@paypal.com" },
+        text: "Thank you for your recent purchase.",
+        links: [{ text: "paypal.com", href: "https://www.paypal.com/activity" }]
+      },
+      blocklist
+    );
+    assert.strictEqual(res.level, "safe");
+  });
+
+  console.log("\n11. Local Allowlist & Exportable Report Queue (engine/storage.js)");
+  await check("Allowlist normalization, add/remove, and subdomain matching work cleanly", () => {
+    assert.strictEqual(storage.normalizeAllowlistDomain("https://WWW.Example.COM/path?q=1"), "example.com");
+    assert.strictEqual(storage.normalizeAllowlistDomain("user@mail.example.org"), "mail.example.org");
+    assert.strictEqual(storage.normalizeAllowlistDomain("javascript:alert(1)"), "");
+    assert.strictEqual(storage.normalizeAllowlistDomain("*"), "");
+
+    let list = [];
+    list = storage.addToAllowlist(list, "https://www.my-bank.example/");
+    list = storage.addToAllowlist(list, "my-bank.example");
+    assert.deepStrictEqual(list, ["my-bank.example"]);
+    assert.strictEqual(storage.isDomainAllowlisted("portal.my-bank.example", list), true);
+    assert.strictEqual(storage.isDomainAllowlisted("other-bank.example", list), false);
+
+    list = storage.removeFromAllowlist(list, "my-bank.example");
+    assert.deepStrictEqual(list, []);
+  });
+
+  await check("Allowlisted domain suppresses warnings in analyzeUrl() and analyze()", () => {
+    const flaggedUrl = detector.analyzeUrl("https://paypal-login-alert.xyz/verify", blocklist);
+    assert.strictEqual(flaggedUrl.level, "high");
+
+    const suppressedUrl = detector.analyzeUrl("https://paypal-login-alert.xyz/verify", blocklist, {
+      allowlist: ["paypal-login-alert.xyz"]
+    });
+    assert.strictEqual(suppressedUrl.level, "safe");
+    assert.strictEqual(suppressedUrl.details.allowlisted, true);
+    assert.strictEqual(suppressedUrl.details.shouldShowBanner, false);
+
+    const suppressedEmail = detector.analyze(
+      {
+        mode: "email",
+        title: "Urgent update",
+        sender: { name: "PayPal Desk", email: "team@trusted-partner.example" },
+        text: "Act within 24 hours to verify your account.",
+        links: []
+      },
+      blocklist,
+      { allowlist: ["trusted-partner.example"] }
+    );
+    assert.strictEqual(suppressedEmail.level, "safe");
+    assert.strictEqual(suppressedEmail.details.allowlisted, true);
+  });
+
+  await check("Exported report payload strips query strings, fragments, and credentials", () => {
+    const entries = [
+      storage.buildReportEntry(
+        {
+          type: "scam",
+          url: "https://user:secret@evil.example/login?token=PRIVATE123#hash",
+          domain: "evil.example",
+          riskLevel: "high",
+          note: "Suspicious login form"
+        },
+        "2026-12-26T06:00:00Z"
+      ),
+      storage.buildReportEntry(
+        { type: "false_positive", domain: "shop.example", riskLevel: "suspicious" },
+        "2026-12-26T06:01:00Z"
+      ),
+      storage.buildReportEntry(
+        { type: "dismissed", domain: "promo.example", riskLevel: "suspicious" },
+        "2026-12-26T06:02:00Z"
+      )
+    ];
+
+    const exported = storage.buildExportableReportsPayload(entries, ["shop.example"], "2026-12-26T06:05:00Z");
+    assert.deepStrictEqual(exported.counts, { total: 3, scam: 1, falsePositive: 1, dismissed: 1 });
+    assert.strictEqual(exported.trustedDomainsCount, 1);
+    assert.strictEqual(exported.reports[0].sanitizedPath, "https://evil.example/login");
+    assert.ok(!JSON.stringify(exported).includes("PRIVATE123"));
+    assert.ok(!JSON.stringify(exported).includes("secret"));
+    assert.strictEqual(exported.reports[2].sanitizedPath, "");
+  });
+
+  console.log("\n12. Strict HTTPS-Only Blocklist Feed URL Validation");
+  await check("validateFeedUrlConfig allows https:// and empty string, rejects http:// and credentials", () => {
+    assert.deepStrictEqual(blocklistSync.validateFeedUrlConfig(""), { valid: true, url: "" });
+    assert.deepStrictEqual(blocklistSync.validateFeedUrlConfig("   "), { valid: true, url: "" });
+    const good = blocklistSync.validateFeedUrlConfig("https://example.org/blocklist.json");
+    assert.strictEqual(good.valid, true);
+    assert.strictEqual(good.url, "https://example.org/blocklist.json");
+
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("http://example.org/list.json").valid, false);
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("http://localhost:8080/list.json").valid, false);
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("ftp://example.org/list.json").valid, false);
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("javascript:alert(1)").valid, false);
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("https://user:pass@example.org/list.json").valid, false);
+    assert.strictEqual(blocklistSync.validateFeedUrlConfig("not a url").valid, false);
   });
 
   console.log(`\nResults: ${passed} passed, ${failed} failed\n`);

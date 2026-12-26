@@ -50,6 +50,7 @@
       <ul id="statusReasons" class="reasons-list" hidden></ul>
       <div id="statusActionRow" class="status-actions" hidden>
         <button id="verifyOfficialBtn" type="button" class="btn btn-primary btn-sm">Verify Official Site</button>
+        <button id="trustCurrentBtn" type="button" class="btn btn-secondary btn-sm" hidden>Trust Domain</button>
       </div>
     </section>
 
@@ -128,6 +129,36 @@
 
       <div class="divider"></div>
 
+      <!-- Optional HTTPS blocklist feed URL (strictly anonymous GET, empty = local only) -->
+      <div class="feed-config">
+        <label for="feedUrlInput" class="field-label">Optional blocklist feed URL (https:// only)</label>
+        <div class="inline-row">
+          <input id="feedUrlInput" type="url" class="text-input" placeholder="https://example.org/blocklist.json" maxlength="300" />
+          <button id="saveFeedUrlBtn" type="button" class="btn btn-secondary btn-sm">Save</button>
+        </div>
+        <p id="feedUrlFeedback" class="helper-text">Leave blank to stay on the bundled local blocklist.</p>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Local-only trusted domains allowlist -->
+      <div class="allowlist-config">
+        <div class="section-heading section-heading-compact">
+          <span class="field-label field-label-nomargin">Trusted domains (<span id="allowlistCount">0</span>)</span>
+          <button id="toggleAllowlistBtn" type="button" class="link-btn">Manage</button>
+        </div>
+        <div id="allowlistPanel" class="sub-box allowlist-panel" hidden>
+          <div class="inline-row">
+            <input id="allowlistInput" type="text" class="text-input" placeholder="example.com" maxlength="200" />
+            <button id="addAllowlistBtn" type="button" class="btn btn-secondary btn-sm">Add</button>
+          </div>
+          <p id="allowlistFeedback" class="helper-text">Allowlisted domains silence warnings locally on this device.</p>
+          <ul id="allowlistList" class="allowlist-list"></ul>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
       <!-- Optional Family Alert placeholder (disabled by default) -->
       <label class="toggle-row">
         <div>
@@ -158,6 +189,8 @@
         <button id="toggleReportsBtn" type="button" class="link-btn">Log (<span id="reportsCount">0</span>)</button>
       </div>
 
+      <p id="reportStatsSummary" class="helper-text report-stats-summary">Reported: 0 scam · 0 false positive · 0 dismissed</p>
+
       <form id="reportForm" class="report-form">
         <div class="segmented" role="radiogroup" aria-label="Report type">
           <label class="seg-option">
@@ -181,8 +214,11 @@
 
       <div id="reportsPanel" class="reports-panel" hidden>
         <div class="reports-panel-head">
-          <span class="field-label">Recent local reports</span>
-          <button id="clearReportsBtn" type="button" class="link-btn danger-link">Clear all</button>
+          <span class="field-label">Recent local items</span>
+          <div class="reports-panel-actions">
+            <button id="exportReportsBtn" type="button" class="link-btn">Export JSON</button>
+            <button id="clearReportsBtn" type="button" class="link-btn danger-link">Clear all</button>
+          </div>
         </div>
         <ul id="reportsList" class="reports-list"></ul>
       </div>

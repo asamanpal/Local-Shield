@@ -15,7 +15,10 @@
   if (window.top !== window.self) return;
 
   const BANNER_ID = "pg-defense-banner";
+  const BANNER_TITLE_ID = "pg-defense-banner-title";
   const IS_GMAIL = window.location.hostname === "mail.google.com";
+  const MUTATION_DEBOUNCE_MS = 450;
+  const MUTATION_MAX_WAIT_MS = 1200;
 
   let currentBannerKey = null;
   let originalBodyPaddingTop = null;
@@ -23,6 +26,7 @@
   let lastGmailSignature = "";
   let gmailObserver = null;
   let gmailScanTimer = null;
+  let gmailFirstQueuedAt = 0;
 
   /**
    * Safely send a message to the background service worker.
@@ -124,7 +128,10 @@
     const root = document.createElement("div");
     root.id = BANNER_ID;
     root.setAttribute("role", "alert");
-    root.setAttribute("aria-live", "polite");
+    root.setAttribute("aria-live", isHigh ? "assertive" : "polite");
+    root.setAttribute("aria-atomic", "true");
+    root.setAttribute("aria-labelledby", BANNER_TITLE_ID);
+    root.setAttribute("tabindex", "-1");
 
     const card = el("div", `pg-banner-card ${isHigh ? "pg-level-high" : "pg-level-suspicious"}`);
     const inner = el("div", "pg-banner-inner");
@@ -141,7 +148,9 @@
       ? (isEmail ? "Heads up: This email looks like a possible scam" : "Heads up: This website looks risky")
       : (isEmail ? "Please double-check this email before clicking" : "Please double-check this website");
 
-    titleRow.appendChild(el("h2", "pg-banner-title", headingText));
+    const headingEl = el("h2", "pg-banner-title", headingText);
+    headingEl.id = BANNER_TITLE_ID;
+    titleRow.appendChild(headingEl);
     titleRow.appendChild(el("span", "pg-banner-pill", isHigh ? "High Risk" : "Suspicious"));
     titleRow.appendChild(el("span", "pg-banner-pill", "Checked locally on your device"));
     copy.appendChild(titleRow);
@@ -181,31 +190,37 @@
       drawer.appendChild(closeBtn);
     }
 
+    const targetDomain = (result.details && (result.details.senderDomain || result.details.hostname)) || window.location.hostname;
+
     function openReportDrawer() {
       drawer.textContent = "";
       drawer.hidden = false;
 
       const radioGroup = el("div", "pg-radio-group");
 
-      const scamLabel = el("label", "pg-radio-label");
-      const scamInput = document.createElement("input");
-      scamInput.type = "radio";
-      scamInput.name = "pg-report-type";
-      scamInput.value = "scam";
-      scamInput.checked = true;
-      scamLabel.appendChild(scamInput);
-      scamLabel.appendChild(document.createTextNode("Report as scam"));
-
       const fpLabel = el("label", "pg-radio-label");
       const fpInput = document.createElement("input");
       fpInput.type = "radio";
       fpInput.name = "pg-report-type";
       fpInput.value = "false_positive";
+      fpInput.checked = true;
       fpLabel.appendChild(fpInput);
       fpLabel.appendChild(document.createTextNode("Looks safe (false positive)"));
 
-      radioGroup.appendChild(scamLabel);
+      const scamLabel = el("label", "pg-radio-label");
+      const scamInput = document.createElement("input");
+      scamInput.type = "radio";
+      scamInput.name = "pg-report-type";
+      scamInput.value = "scam";
+      scamLabel.appendChild(scamInput);
+      scamLabel.appendChild(document.createTextNode("Report as scam"));
+
       radioGroup.appendChild(fpLabel);
+      radioGroup.appendChild(scamLabel);
+
+      const trustBtn = el("button", "pg-btn pg-btn-secondary", `Trust ${targetDomain || "domain"}`);
+      trustBtn.type = "button";
+      trustBtn.setAttribute("aria-label", `Add ${targetDomain || "this domain"} to local trusted allowlist`);
 
       const noteInput = el("input", "pg-input");
       noteInput.type = "text";
@@ -219,9 +234,36 @@
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", () => {
         drawer.hidden = true;
+        reportBtn.focus();
       });
 
       const statusMsg = el("span", "pg-status-msg", "");
+
+      trustBtn.addEventListener("click", async () => {
+        if (!targetDomain) return;
+        trustBtn.disabled = true;
+        const added = await sendMessage({
+          type: "ADD_ALLOWLIST_DOMAIN",
+          domain: targetDomain
+        });
+        if (added && added.ok) {
+          await sendMessage({
+            type: "SUBMIT_REPORT",
+            report: {
+              type: "false_positive",
+              url: meta.targetUrl || window.location.href,
+              domain: targetDomain,
+              riskLevel: result.level,
+              note: "Added to local trusted allowlist",
+              source: isEmail ? "gmail-banner" : "page-banner"
+            }
+          });
+          removeBanner();
+        } else {
+          trustBtn.disabled = false;
+          statusMsg.textContent = (added && added.error) || "Could not trust this domain.";
+        }
+      });
 
       submitBtn.addEventListener("click", async () => {
         submitBtn.disabled = true;
@@ -231,7 +273,7 @@
           report: {
             type,
             url: meta.targetUrl || window.location.href,
-            domain: (result.details && (result.details.senderDomain || result.details.hostname)) || window.location.hostname,
+            domain: targetDomain,
             riskLevel: result.level,
             note: noteInput.value,
             source: isEmail ? "gmail-banner" : "page-banner"
@@ -250,9 +292,11 @@
           doneClose.type = "button";
           doneClose.addEventListener("click", () => {
             drawer.hidden = true;
+            reportBtn.focus();
           });
           drawer.appendChild(doneMsg);
           drawer.appendChild(doneClose);
+          doneClose.focus();
         } else {
           submitBtn.disabled = false;
           statusMsg.textContent = "Could not save locally. Please try again.";
@@ -262,8 +306,10 @@
       drawer.appendChild(radioGroup);
       drawer.appendChild(noteInput);
       drawer.appendChild(submitBtn);
+      if (targetDomain) drawer.appendChild(trustBtn);
       drawer.appendChild(cancelBtn);
       drawer.appendChild(statusMsg);
+      noteInput.focus();
     }
 
     // Right: one-click action buttons
@@ -286,20 +332,29 @@
       }
     });
 
-    const reportBtn = el("button", "pg-btn pg-btn-secondary", "Report Scam / False Positive");
+    const reportBtn = el("button", "pg-btn pg-btn-secondary", "Report False Positive Locally");
     reportBtn.type = "button";
+    reportBtn.setAttribute("aria-expanded", "false");
     reportBtn.addEventListener("click", () => {
       if (drawer.hidden) {
+        reportBtn.setAttribute("aria-expanded", "true");
         openReportDrawer();
       } else {
+        reportBtn.setAttribute("aria-expanded", "false");
         drawer.hidden = true;
       }
     });
 
-    const dismissBtn = el("button", "pg-btn pg-btn-ghost", "Ignore / Dismiss");
+    const dismissBtn = el("button", "pg-btn pg-btn-ghost", "Dismiss / Ignore");
     dismissBtn.type = "button";
     dismissBtn.addEventListener("click", async () => {
-      await sendMessage({ type: "DISMISS_ALERT", dismissKey });
+      await sendMessage({
+        type: "DISMISS_ALERT",
+        dismissKey,
+        domain: targetDomain,
+        riskLevel: result.level,
+        source: isEmail ? "gmail-banner-dismiss" : "page-banner-dismiss"
+      });
       removeBanner();
     });
 
@@ -313,10 +368,12 @@
     card.appendChild(drawer);
     root.appendChild(card);
 
-    // Allow Escape to close an open inline drawer
+    // Allow Escape to close an open inline drawer and restore keyboard focus
     root.addEventListener("keydown", (evt) => {
       if (evt.key === "Escape" && !drawer.hidden) {
         drawer.hidden = true;
+        reportBtn.setAttribute("aria-expanded", "false");
+        reportBtn.focus();
       }
     });
 
@@ -334,6 +391,7 @@
 
     for (let i = 0; i < anchors.length && links.length < 60; i++) {
       const a = anchors[i];
+      if (a.closest && a.closest(`#${BANNER_ID}`)) continue;
       const href = a.getAttribute("href");
       if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
         continue;
@@ -449,10 +507,14 @@
     const bodyEl = bodies[bodies.length - 1];
     const messageCard = bodyEl.closest(".adn, .gs, [data-message-id]") || document;
 
-    // Sender display name and email address
+    // Sender display name and email address (prefer explicit attributes over raw node text)
     const senderNode = messageCard.querySelector(".gD[email]") || document.querySelector(".gD[email]");
-    const senderEmail = senderNode ? (senderNode.getAttribute("email") || "").trim() : "";
-    const senderName = senderNode ? (senderNode.getAttribute("name") || senderNode.textContent || "").trim() : "";
+    const senderEmail = senderNode
+      ? (senderNode.getAttribute("email") || senderNode.getAttribute("data-hovercard-id") || "").trim()
+      : "";
+    const senderName = senderNode
+      ? (senderNode.getAttribute("name") || senderNode.textContent || "").trim()
+      : "";
 
     // Subject line
     const subjectNode = document.querySelector("h2.hP");
@@ -531,11 +593,32 @@
     }
   }
 
+  /**
+   * Ignore MutationObserver records originating solely from Local Shield's own banner.
+   */
+  function areMutationsOnlyFromBanner(mutations) {
+    if (!Array.isArray(mutations) || mutations.length === 0) return false;
+    const banner = document.getElementById(BANNER_ID);
+    if (!banner) return false;
+    return mutations.every((m) => {
+      const target = m.target;
+      return Boolean(target && (target === banner || (target.nodeType === 1 && banner.contains(target))));
+    });
+  }
+
   function scheduleGmailScan() {
+    const now = Date.now();
+    if (!gmailFirstQueuedAt) gmailFirstQueuedAt = now;
+
     if (gmailScanTimer) clearTimeout(gmailScanTimer);
+    const elapsed = now - gmailFirstQueuedAt;
+    const delay = elapsed >= MUTATION_MAX_WAIT_MS ? 50 : MUTATION_DEBOUNCE_MS;
+
     gmailScanTimer = setTimeout(() => {
+      gmailFirstQueuedAt = 0;
+      gmailScanTimer = null;
       scanGmailView();
-    }, 350);
+    }, delay);
   }
 
   /**
@@ -546,20 +629,28 @@
       scheduleGmailScan();
       window.addEventListener("hashchange", scheduleGmailScan);
       if (document.body) {
-        gmailObserver = new MutationObserver(scheduleGmailScan);
+        gmailObserver = new MutationObserver((mutations) => {
+          if (areMutationsOnlyFromBanner(mutations)) return;
+          scheduleGmailScan();
+        });
         gmailObserver.observe(document.body, { childList: true, subtree: true });
       }
+      window.addEventListener("pagehide", () => {
+        if (gmailScanTimer) clearTimeout(gmailScanTimer);
+        if (gmailObserver) gmailObserver.disconnect();
+      });
     } else {
       scanWebPage();
     }
 
-    // React immediately when user updates settings, custom sensitivity, or synced blocklist
+    // React immediately when user updates settings, allowlist, or synced blocklist
     if (chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== "local") return;
         const settingsChanged = Boolean(changes.pg_settings);
         const blocklistChanged = Boolean(changes.pg_blocklist);
-        if (!settingsChanged && !blocklistChanged) return;
+        const allowlistChanged = Boolean(changes.pg_allowlist);
+        if (!settingsChanged && !blocklistChanged && !allowlistChanged) return;
 
         if (settingsChanged) {
           const next = changes.pg_settings.newValue;

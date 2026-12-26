@@ -7,21 +7,15 @@
  *   scheduled with chrome.alarms (every 12 hours), falling back gracefully when offline.
  * - Coordinates real-time navigation checks, live sensitivity settings, and local reports.
  */
-/* global importScripts, PhishGuardDetector, PhishGuardBlocklistSync */
+/* global importScripts, PhishGuardDetector, PhishGuardBlocklistSync, PhishGuardStorage */
 "use strict";
 
-importScripts("../engine/detector.js", "../engine/blocklist-sync.js");
+importScripts("../engine/detector.js", "../engine/blocklist-sync.js", "../engine/storage.js");
 
-const STORAGE_KEYS = {
-  BLOCKLIST: "pg_blocklist",
-  BLOCKLIST_META: "pg_blocklist_meta",
-  REMOTE_BLOCKLIST_URL: "pg_remote_blocklist_url",
-  SETTINGS: "pg_settings",
-  REPORTS: "pg_reports"
-};
+const STORAGE_KEYS = PhishGuardStorage.STORAGE_KEYS;
 
 const BLOCKLIST_ALARM_NAME = "pg_remote_blocklist_sync";
-const MAX_LOCAL_REPORTS = 200;
+const MAX_LOCAL_REPORTS = PhishGuardStorage.MAX_LOCAL_REPORTS;
 
 const DEFAULT_CUSTOM_SENSITIVITY = {
   maxEditDistance: 2,
@@ -45,6 +39,7 @@ const tabStateCache = new Map();
 const dismissedKeysByTab = new Map();
 let cachedBlocklist = null;
 let cachedSettings = null;
+let cachedAllowlist = null;
 let syncInFlight = null;
 
 /**
@@ -301,11 +296,50 @@ async function updateSettings(patch) {
   return next;
 }
 
-function buildDetectorOptions(settings) {
+function buildDetectorOptions(settings, allowlist) {
   return {
     sensitivity: settings.sensitivity,
-    customSensitivity: settings.customSensitivity
+    customSensitivity: settings.customSensitivity,
+    allowlist: Array.isArray(allowlist) ? allowlist : []
   };
+}
+
+/**
+ * Retrieve local-only trusted domains allowlist from chrome.storage.local.
+ */
+async function getAllowlist() {
+  if (Array.isArray(cachedAllowlist)) return cachedAllowlist;
+  try {
+    const stored = await chrome.storage.local.get([STORAGE_KEYS.ALLOWLIST]);
+    const list = Array.isArray(stored[STORAGE_KEYS.ALLOWLIST])
+      ? stored[STORAGE_KEYS.ALLOWLIST].map(PhishGuardStorage.normalizeAllowlistDomain).filter(Boolean)
+      : [];
+    cachedAllowlist = Array.from(new Set(list)).sort();
+    return cachedAllowlist;
+  } catch {
+    cachedAllowlist = [];
+    return cachedAllowlist;
+  }
+}
+
+async function addAllowlistDomain(domainOrUrl) {
+  const normalized = PhishGuardStorage.normalizeAllowlistDomain(domainOrUrl);
+  if (!normalized) {
+    return { ok: false, error: "Please enter a valid domain name (e.g. example.com)." };
+  }
+  const current = await getAllowlist();
+  const next = PhishGuardStorage.addToAllowlist(current, normalized);
+  await chrome.storage.local.set({ [STORAGE_KEYS.ALLOWLIST]: next });
+  cachedAllowlist = next;
+  return { ok: true, domain: normalized, allowlist: next };
+}
+
+async function removeAllowlistDomain(domainOrUrl) {
+  const current = await getAllowlist();
+  const next = PhishGuardStorage.removeFromAllowlist(current, domainOrUrl);
+  await chrome.storage.local.set({ [STORAGE_KEYS.ALLOWLIST]: next });
+  cachedAllowlist = next;
+  return { ok: true, allowlist: next };
 }
 
 /**
@@ -433,8 +467,8 @@ async function handleNavigationCheck(tabId, url) {
     return;
   }
 
-  const blocklist = await getBlocklist();
-  const result = PhishGuardDetector.analyzeUrl(url, blocklist, buildDetectorOptions(settings));
+  const [blocklist, allowlist] = await Promise.all([getBlocklist(), getAllowlist()]);
+  const result = PhishGuardDetector.analyzeUrl(url, blocklist, buildDetectorOptions(settings, allowlist));
 
   const prev = await getTabState(tabId);
   if (prev && prev.url !== url) {
@@ -447,26 +481,17 @@ async function handleNavigationCheck(tabId, url) {
 }
 
 /**
- * Append a local-only "Report Scam" or "False Positive" entry.
+ * Append a local-only "Report Scam", "False Positive", or "Dismissed" entry.
  */
 async function saveLocalReport(payload) {
   const stored = await chrome.storage.local.get([STORAGE_KEYS.REPORTS]);
   const existing = Array.isArray(stored[STORAGE_KEYS.REPORTS]) ? stored[STORAGE_KEYS.REPORTS] : [];
 
-  const entry = {
-    id: `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    timestamp: new Date().toISOString(),
-    type: payload.type === "false_positive" ? "false_positive" : "scam",
-    url: typeof payload.url === "string" ? payload.url.slice(0, 500) : "",
-    domain: typeof payload.domain === "string" ? payload.domain.slice(0, 200) : "",
-    riskLevel: typeof payload.riskLevel === "string" ? payload.riskLevel : "unknown",
-    note: typeof payload.note === "string" ? payload.note.trim().slice(0, 400) : "",
-    source: typeof payload.source === "string" ? payload.source : "popup"
-  };
-
+  const entry = PhishGuardStorage.buildReportEntry(payload);
   const next = [entry, ...existing].slice(0, MAX_LOCAL_REPORTS);
   await chrome.storage.local.set({ [STORAGE_KEYS.REPORTS]: next });
-  return { entry, totalCount: next.length };
+  const stats = PhishGuardStorage.getReportStats(next);
+  return { entry, totalCount: stats.total, reportStats: stats };
 }
 
 /**
@@ -521,6 +546,12 @@ if (chrome.storage && chrome.storage.onChanged) {
     if (changes[STORAGE_KEYS.BLOCKLIST]) {
       cachedBlocklist = changes[STORAGE_KEYS.BLOCKLIST].newValue || null;
     }
+    if (changes[STORAGE_KEYS.ALLOWLIST]) {
+      const next = changes[STORAGE_KEYS.ALLOWLIST].newValue;
+      cachedAllowlist = Array.isArray(next)
+        ? Array.from(new Set(next.map(PhishGuardStorage.normalizeAllowlistDomain).filter(Boolean))).sort()
+        : [];
+    }
   });
 }
 
@@ -558,18 +589,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     switch (message.type) {
       case "GET_BLOCKLIST_AND_SETTINGS": {
-        const [blocklist, settings, syncMeta] = await Promise.all([
+        const [blocklist, settings, syncMeta, allowlist] = await Promise.all([
           getBlocklist(),
           getSettings(),
-          getBlocklistMeta()
+          getBlocklistMeta(),
+          getAllowlist()
         ]);
         const navState = typeof tabId === "number" ? await getTabState(tabId) : null;
-        sendResponse({ ok: true, blocklist, settings, syncMeta, navState });
+        sendResponse({ ok: true, blocklist, settings, syncMeta, allowlist, navState });
         return;
       }
 
       case "ANALYZE_CONTEXT": {
-        const [blocklist, settings] = await Promise.all([getBlocklist(), getSettings()]);
+        const [blocklist, settings, allowlist] = await Promise.all([
+          getBlocklist(),
+          getSettings(),
+          getAllowlist()
+        ]);
         const ctx = message.context || {};
 
         if (!settings.protectionEnabled) {
@@ -603,7 +639,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const result = PhishGuardDetector.analyze(
           ctx,
           blocklist,
-          buildDetectorOptions(settings)
+          buildDetectorOptions(settings, allowlist)
         );
 
         const dismissKey = message.dismissKey || ctx.url || "";
@@ -654,12 +690,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case "DISMISS_ALERT": {
+        let shouldLogDismiss = false;
         if (typeof tabId === "number") {
+          shouldLogDismiss = !isDismissed(tabId, message.dismissKey);
           markDismissed(tabId, message.dismissKey);
           const current = await getTabState(tabId);
           if (current) {
             current.dismissed = true;
             await saveTabState(tabId, current);
+          }
+          if (shouldLogDismiss && (message.domain || (current && current.details && (current.details.senderDomain || current.details.hostname)))) {
+            await saveLocalReport({
+              type: "dismissed",
+              domain: message.domain || (current && current.details && (current.details.senderDomain || current.details.hostname)) || "",
+              riskLevel: message.riskLevel || (current && current.level) || "unknown",
+              note: "",
+              source: message.source || "banner-dismiss"
+            });
           }
         }
         sendResponse({ ok: true });
@@ -667,13 +714,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case "GET_TAB_STATUS": {
-        const [settings, blocklist, syncMeta] = await Promise.all([
+        const [settings, blocklist, syncMeta, allowlist, remoteFeedUrl] = await Promise.all([
           getSettings(),
           getBlocklist(),
-          getBlocklistMeta()
+          getBlocklistMeta(),
+          getAllowlist(),
+          getConfiguredRemoteUrl()
         ]);
         const storedReports = await chrome.storage.local.get([STORAGE_KEYS.REPORTS]);
         const reports = Array.isArray(storedReports[STORAGE_KEYS.REPORTS]) ? storedReports[STORAGE_KEYS.REPORTS] : [];
+        const reportStats = PhishGuardStorage.getReportStats(reports);
 
         let activeTab = null;
         if (typeof message.tabId === "number") {
@@ -688,7 +738,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const quickResult = PhishGuardDetector.analyzeUrl(
             activeTab.url,
             blocklist,
-            buildDetectorOptions(settings)
+            buildDetectorOptions(settings, allowlist)
           );
           status = Object.assign({ url: activeTab.url, mode: "page", source: "popup-check" }, quickResult);
           await saveTabState(activeTab.id, status);
@@ -710,7 +760,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           settings,
           blocklistInfo: summarizeBlocklist(blocklist),
           syncMeta,
-          reportsCount: reports.length
+          remoteFeedUrl: remoteFeedUrl || "",
+          allowlist,
+          reportsCount: reportStats.total,
+          reportStats
         });
         return;
       }
@@ -734,23 +787,121 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case "SUBMIT_REPORT": {
         const saved = await saveLocalReport(message.report || {});
-        sendResponse({ ok: true, report: saved.entry, reportsCount: saved.totalCount });
+        sendResponse({
+          ok: true,
+          report: saved.entry,
+          reportsCount: saved.totalCount,
+          reportStats: saved.reportStats
+        });
         return;
       }
 
       case "GET_REPORTS": {
         const stored = await chrome.storage.local.get([STORAGE_KEYS.REPORTS]);
         const reports = Array.isArray(stored[STORAGE_KEYS.REPORTS]) ? stored[STORAGE_KEYS.REPORTS] : [];
-        sendResponse({ ok: true, reports });
+        sendResponse({
+          ok: true,
+          reports,
+          reportStats: PhishGuardStorage.getReportStats(reports)
+        });
+        return;
+      }
+
+      case "EXPORT_REPORTS": {
+        const [stored, allowlist] = await Promise.all([
+          chrome.storage.local.get([STORAGE_KEYS.REPORTS]),
+          getAllowlist()
+        ]);
+        const reports = Array.isArray(stored[STORAGE_KEYS.REPORTS]) ? stored[STORAGE_KEYS.REPORTS] : [];
+        const payload = PhishGuardStorage.buildExportableReportsPayload(reports, allowlist);
+        sendResponse({ ok: true, payload });
         return;
       }
 
       case "CLEAR_REPORTS": {
         await chrome.storage.local.set({ [STORAGE_KEYS.REPORTS]: [] });
-        sendResponse({ ok: true, reportsCount: 0 });
+        sendResponse({
+          ok: true,
+          reportsCount: 0,
+          reportStats: PhishGuardStorage.getReportStats([])
+        });
         return;
       }
 
+      case "GET_ALLOWLIST": {
+        const allowlist = await getAllowlist();
+        sendResponse({ ok: true, allowlist });
+        return;
+      }
+
+      case "ADD_ALLOWLIST_DOMAIN": {
+        const added = await addAllowlistDomain(message.domain || "");
+        if (!added.ok) {
+          sendResponse(added);
+          return;
+        }
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const activeTab = tabs[0];
+        let refreshedStatus = null;
+        if (activeTab && isHttpUrl(activeTab.url)) {
+          await handleNavigationCheck(activeTab.id, activeTab.url);
+          refreshedStatus = await getTabState(activeTab.id);
+        }
+        sendResponse({ ok: true, domain: added.domain, allowlist: added.allowlist, status: refreshedStatus });
+        return;
+      }
+
+      case "REMOVE_ALLOWLIST_DOMAIN": {
+        const removed = await removeAllowlistDomain(message.domain || "");
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const activeTab = tabs[0];
+        let refreshedStatus = null;
+        if (activeTab && isHttpUrl(activeTab.url)) {
+          await handleNavigationCheck(activeTab.id, activeTab.url);
+          refreshedStatus = await getTabState(activeTab.id);
+        }
+        sendResponse({ ok: true, allowlist: removed.allowlist, status: refreshedStatus });
+        return;
+      }
+
+      case "SET_BLOCKLIST_FEED_URL": {
+        const check = PhishGuardBlocklistSync.validateFeedUrlConfig(message.url || "");
+        if (!check.valid) {
+          sendResponse({ ok: false, error: check.error });
+          return;
+        }
+        await chrome.storage.local.set({ [STORAGE_KEYS.REMOTE_BLOCKLIST_URL]: check.url });
+        // Update sync metadata right away when cleared to revert cleanly to local list
+        if (!check.url) {
+          const bundled = await loadPackagedBlocklist();
+          const merged = Object.assign({}, bundled, { cachedAt: new Date().toISOString() });
+          const meta = {
+            status: "fallback",
+            source: "bundled",
+            lastFetchedAt: null,
+            lastAttemptAt: new Date().toISOString(),
+            remoteUrl: "",
+            version: bundled.version || "1.0.0",
+            error: "No remote blocklist URL configured. Using bundled local list."
+          };
+          cachedBlocklist = merged;
+          await chrome.storage.local.set({
+            [STORAGE_KEYS.BLOCKLIST]: merged,
+            [STORAGE_KEYS.BLOCKLIST_META]: meta
+          });
+          sendResponse({
+            ok: true,
+            remoteFeedUrl: "",
+            blocklistInfo: summarizeBlocklist(merged),
+            syncMeta: meta
+          });
+          return;
+        }
+        sendResponse({ ok: true, remoteFeedUrl: check.url });
+        return;
+      }
+
+      case "SYNC_BLOCKLIST":
       case "SYNC_BLOCKLIST_NOW":
       case "REFRESH_BLOCKLIST": {
         const syncResult = await syncBlocklist({ force: true });

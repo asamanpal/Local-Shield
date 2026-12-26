@@ -54,6 +54,36 @@
     }
   }
 
+  /**
+   * Strictly validate a user-entered blocklist feed URL from popup settings.
+   * Empty string is allowed (resets to bundled local blocklist).
+   * Non-empty URLs MUST use https:// without embedded credentials.
+   *
+   * @returns {{ valid: boolean, url: string, error?: string }}
+   */
+  function validateFeedUrlConfig(rawUrl) {
+    if (typeof rawUrl !== "string") {
+      return { valid: false, url: "", error: "Feed URL must be text." };
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      return { valid: true, url: "" };
+    }
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return { valid: false, url: "", error: "Enter a valid https:// URL (or leave blank for local list)." };
+    }
+    if (parsed.protocol !== "https:") {
+      return { valid: false, url: "", error: "Only https:// blocklist feed URLs are allowed for privacy and security." };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, url: "", error: "Feed URL must not contain embedded usernames or passwords." };
+    }
+    return { valid: true, url: parsed.href };
+  }
+
   function sanitizeStringArray(arr, maxLen) {
     if (!Array.isArray(arr)) return null;
     const out = [];
@@ -466,6 +496,7 @@
     STALE_AFTER_MS,
     DEFAULT_TIMEOUT_MS,
     isAllowedFeedUrl,
+    validateFeedUrlConfig,
     validateRemoteBlocklistSchema,
     mergeBlocklists,
     fetchAndMergeRemoteBlocklist,
